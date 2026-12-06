@@ -1,0 +1,6 @@
+.build/
+dist/
+.DS_Store
+/Resources/AppIcon.icns
+/archive/
+/TestResults/
