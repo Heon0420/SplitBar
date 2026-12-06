@@ -1,0 +1,115 @@
+.build/
+dist/
+.DS_Store
+/Resources/AppIcon.icns
+/archive/
+/TestResults/
+
+// swift-tools-version: 5.9
+import PackageDescription
+
+let package = Package(
+    name: "SplitBar",
+    platforms: [.macOS(.v13)],
+    products: [.executable(name: "SplitBar", targets: ["TwinSnap"])],
+    targets: [
+        .target(name: "TwinSnapCore"),
+        .executableTarget(name: "TwinSnap", dependencies: ["TwinSnapCore"]),
+        .testTarget(name: "TwinSnapCoreTests", dependencies: ["TwinSnapCore"])
+    ]
+)
+
+# SplitBar 1.0
+
+SplitBar is a native window manager for **Apple Silicon Macs running macOS 13 or later**. Drag the divider between two adjacent windows to resize them together. SplitBar detects both windows it arranged and windows you positioned yourself.
+
+Built with Swift, AppKit, SwiftUI, and the macOS Accessibility API. The app supports English, Korean, Japanese, Simplified Chinese, and Spanish. Change the language in **Settings → General → Language**.
+
+## Installation
+
+1. Open `SplitBar-1.0.dmg` and drag **SplitBar** into **Applications**.
+2. Launch SplitBar from Applications. Click **Grant Access**, then choose **Open System Settings** in the macOS prompt and enable SplitBar under **Accessibility**. If permission is still missing, reveal the running app in Finder from SplitBar Settings and add that copy to the Accessibility list.
+3. Select one window and press `⌃⌥←`. Select another window and press `⌃⌥→`. Drag the divider between them to resize both windows.
+
+The first launch opens a short tutorial. You can reopen it from **Help** in the menu bar palette’s **…** menu. That menu also opens two practice windows. The right practice window has a minimum width of 420 pt.
+
+If Magnet is running, SplitBar pauses to avoid shortcut and drag conflicts. Quit Magnet manually or use the button in SplitBar Settings. If you eject the installer disk while the installed copy of SplitBar is running, SplitBar asks whether to move the DMG to the Trash.
+
+The current DMG is an ad-hoc-signed local test build. Public binary distribution is pending Developer ID signing and Apple notarization.
+
+## Default shortcuts
+
+The menu bar palette contains layouts for multiple windows and placement controls for the active window. You can customize or remove shortcuts in **Settings → Shortcuts**.
+
+| Action | Default shortcut |
+| --- | --- |
+| Left, right, top, or bottom half | `⌃⌥` + arrow key |
+| Top left, top right, bottom left, bottom right | `⌃⌥⇧7` · `⌃⌥⇧9` · `⌃⌥⇧1` · `⌃⌥⇧3` |
+| Left, center, or right third | `⌃⌥5` · `⌃⌥6` · `⌃⌥7` |
+| Left two thirds, wide center, or right two thirds | `⌃⌥⇧4` · `⌃⌥⇧5` · `⌃⌥⇧6` |
+| Arrange 2, 3, or 4 windows | `⌃⌥2` · `⌃⌥3` · `⌃⌥4` |
+| Next or previous display | `⌃⌥⌘→` · `⌃⌥⌘←` |
+| Fill screen or restore size | `⌃⌥↩` · `⌃⌥⌫` |
+
+Centering a window is available in the palette and has no default shortcut. To apply the current defaults after updating, use **Restore SplitBar Default Shortcuts** in Settings.
+
+## Window management
+
+- Arrange windows in halves, quarters, thirds, or sixths, combine adjacent sixths, and create custom layouts.
+- Snap windows by dragging to a screen edge. Configure the action, sensitivity, and delay for each edge. Hold Control while dragging to skip snapping.
+- Drag along the bottom edge to expand a third-width layout to two thirds. On ultrawide displays, the bottom edge also supports combining adjacent sixths.
+- Hover over the green window button to open a configurable placement menu.
+- Move windows between displays and optionally rotate thirds and sixths on portrait displays.
+- Adjust window gaps, outer margins, divider size, accent color, preview opacity, and animation timings.
+- Ignore specific apps, pause window management, hide the menu bar icon, or start SplitBar at login.
+
+**Fill Screen** uses the available area around the menu bar and Dock. Reopen SplitBar to access Settings after hiding its menu bar icon.
+
+## Linked resizing
+
+SplitBar shows dividers between adjacent windows on the same display. Each divider controls the two windows it separates. With three windows side by side, both dividers can be visible. A divider disappears when its boundary is covered by another window.
+
+Drag the divider to resize the pair. Hold Option to adjust in 10% steps. Click the three dots to open the swap action and, when the windows differ in size, the reset action. Resetting aims for a 50:50 split and respects each app’s minimum size.
+
+For group layouts, choose how to handle window size limits in **Settings → General → Equal splits**. The default fits the layout to the windows’ minimum sizes so the selected window count can be preserved. If the windows cannot all fit, SplitBar attempts to restore their original positions.
+
+Same-display placement, swaps, and ratio resets can be animated. The defaults are 240 ms for swaps and 260 ms for placement and ratio resets. You can change these timings in **Settings → Animations**. Actions that move windows to another display and actions performed with macOS Reduce Motion enabled take effect immediately.
+
+SplitBar works with standard, resizable windows. Minimized windows, full-screen windows, fixed-size windows, and certain panels are excluded. Apps that provide incomplete Accessibility information may behave differently. Window restore history lasts for the current session. If a display disconnects, restored windows are kept within an available display.
+
+## Settings sync
+
+Choose an iCloud Drive folder under **Settings → Sync & About**. Select the same folder on your other Macs to sync `SplitBar-settings.json`. SplitBar uses the most recently modified file and checks for updates about every five seconds. Configure login items, permissions, and the sync folder separately on each Mac.
+
+## Build and test
+
+Building requires Xcode or Command Line Tools with the macOS 26 SDK or later, plus Python 3. There are no external Swift package dependencies.
+
+```sh
+./Scripts/build.sh
+./Scripts/package-dmg.sh
+./Scripts/test.sh
+```
+
+- `.build/package/SplitBar.app` is the arm64 app used for packaging.
+- `dist/SplitBar-1.0.dmg` is the Finder drag-to-install disk image.
+- `Scripts/test.sh` runs the core tests without the full Xcode installation. With Xcode installed, you can also run `swift test`.
+
+```sh
+# Check permissions and connected displays.
+./.build/package/SplitBar.app/Contents/MacOS/SplitBar --diagnose
+
+# Quit any running copy of SplitBar before testing with the practice windows.
+open .build/package/SplitBar.app --args --integration-test /tmp/splitbar-integration.json
+```
+
+See the [feature list](Docs/FEATURES.md), [test results](Docs/TESTING.md), and [release checklist](Docs/PUBLICATION-REVIEW.md). These documents are in Korean.
+
+## Bug reports and license
+
+Report bugs to [kka0490098@gmail.com](mailto:kka0490098@gmail.com). Include your macOS version, the app you were arranging, and the steps that reproduce the issue.
+
+This project has no separate open-source license.
+
+- [Apple Accessibility API](https://developer.apple.com/documentation/applicationservices/axuielement_h)
+- [Apple SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice/mainapp)
