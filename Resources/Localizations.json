@@ -1,0 +1,1759 @@
+{
+  "권한이 허용되었습니다. 창을 선택해 배치해 보세요.": [
+    "권한이 허용되었습니다. 창을 선택해 배치해 보세요.",
+    "権限が有効になりました。ウインドウを選んで配置できます。",
+    "Access granted. Select a window to arrange it.",
+    "权限已启用。现在可以选择窗口进行排列。",
+    "Permiso concedido. Selecciona una ventana para organizarla."
+  ],
+  "손쉬운 사용 권한이 해제되었습니다.": [
+    "손쉬운 사용 권한이 해제되었습니다.",
+    "アクセシビリティ権限が解除されました。",
+    "Accessibility access was removed.",
+    "辅助功能权限已撤销。",
+    "Se revocó el permiso de accesibilidad."
+  ],
+  "SplitBar 설정…": [
+    "SplitBar 설정…",
+    "SplitBar 設定…",
+    "SplitBar Settings…",
+    "SplitBar 设置…",
+    "Ajustes de SplitBar…"
+  ],
+  "SplitBar 종료": [
+    "SplitBar 종료",
+    "SplitBar を終了",
+    "Quit SplitBar",
+    "退出 SplitBar",
+    "Salir de SplitBar"
+  ],
+  "편집": [
+    "편집",
+    "編集",
+    "Edit",
+    "编辑",
+    "Edición"
+  ],
+  "잘라내기": [
+    "잘라내기",
+    "カット",
+    "Cut",
+    "剪切",
+    "Cortar"
+  ],
+  "복사": [
+    "복사",
+    "コピー",
+    "Copy",
+    "复制",
+    "Copiar"
+  ],
+  "붙여넣기": [
+    "붙여넣기",
+    "ペースト",
+    "Paste",
+    "粘贴",
+    "Pegar"
+  ],
+  "모두 선택": [
+    "모두 선택",
+    "すべて選択",
+    "Select All",
+    "全选",
+    "Seleccionar todo"
+  ],
+  "SplitBar 배치 팔레트": [
+    "SplitBar 배치 팔레트",
+    "SplitBar 配置パレット",
+    "SplitBar layout palette",
+    "SplitBar 布局面板",
+    "Panel de distribución de SplitBar"
+  ],
+  "SplitBar 설정": [
+    "SplitBar 설정",
+    "SplitBar 設定",
+    "SplitBar Settings",
+    "SplitBar 设置",
+    "Ajustes de SplitBar"
+  ],
+  "앱 번들의 연습 도구를 찾을 수 없습니다.": [
+    "앱 번들의 연습 도구를 찾을 수 없습니다.",
+    "練習用アプリが見つかりません。",
+    "The practice app could not be found.",
+    "找不到练习应用。",
+    "No se encontró la aplicación de práctica."
+  ],
+  "메뉴 막대의 배치 팔레트에서 두 창을 나눈 뒤, 경계 손잡이를 드래그해 보세요.": [
+    "메뉴 막대의 배치 팔레트에서 두 창을 나눈 뒤, 경계 손잡이를 드래그해 보세요.",
+    "メニューバーから2つのウインドウを配置し、境界のハンドルをドラッグしてください。",
+    "Arrange two windows from the menu bar, then drag the handle between them.",
+    "从菜单栏排列两个窗口，然后拖动它们之间的手柄。",
+    "Organiza dos ventanas desde la barra de menús y arrastra el tirador situado entre ellas."
+  ],
+  "독립 네이티브 창 관리 앱\n가운데 경계를 드래그하여 두 창 동시 조절": [
+    "독립 네이티브 창 관리 앱\n가운데 경계를 드래그하여 두 창 동시 조절",
+    "macOS のウインドウ管理アプリ\n境界をドラッグして2つのウインドウを同時に調整",
+    "Native macOS window manager\nDrag the divider to resize two windows together.",
+    "macOS 原生窗口管理工具\n拖动分隔线可同时调整两个窗口。",
+    "Gestor nativo de ventanas para macOS\nArrastra el separador para redimensionar dos ventanas a la vez."
+  ],
+  "연습 창 종료": [
+    "연습 창 종료",
+    "練習用ウインドウを閉じる",
+    "Close practice windows",
+    "关闭练习窗口",
+    "Cerrar ventanas de práctica"
+  ],
+  "두 창, 하나의 경계.\n\n가운데 파란 손잡이를\n좌우로 움직여 보세요.\n\nOption: 10% 단위 조절": [
+    "두 창, 하나의 경계.\n\n가운데 파란 손잡이를\n좌우로 움직여 보세요.\n\nOption: 10% 단위 조절",
+    "2つのウインドウ、1つの境界。\n\n青いハンドルを左右にドラッグします。\n\nOption：10% 刻み",
+    "Two windows, one divider.\n\nDrag the blue handle left or right.\n\nOption: 10% steps",
+    "两个窗口，一条分隔线。\n\n左右拖动蓝色手柄。\n\nOption：每次调整 10%",
+    "Dos ventanas, un separador.\n\nArrastra el tirador azul a izquierda o derecha.\n\nOpción: pasos del 10 %"
+  ],
+  "함께 늘어나고, 함께 줄어듭니다.\n\n이 창의 최소 너비는 420pt입니다.\n경계가 최소 크기에서 멈추는지 확인하세요.\n\n실제 작업 창에는 영향을 주지 않는 연습 공간입니다.": [
+    "함께 늘어나고, 함께 줄어듭니다.\n\n이 창의 최소 너비는 420pt입니다.\n경계가 최소 크기에서 멈추는지 확인하세요.\n\n실제 작업 창에는 영향을 주지 않는 연습 공간입니다.",
+    "2つのウインドウを一緒に調整できます。\n\nこのウインドウの最小幅は420ptです。境界が最小幅で止まることを確認してください。\n\n練習用のウインドウです。",
+    "Resize both windows together.\n\nThis window is at least 420 pt wide. The divider stops at that limit.\n\nThese windows are for practice.",
+    "同时调整两个窗口。\n\n此窗口的最小宽度为 420 点。分隔线会在达到该限制时停止。\n\n这些窗口仅供练习。",
+    "Redimensiona ambas ventanas a la vez.\n\nEsta ventana tiene un ancho mínimo de 420 pt. El separador se detiene en ese límite.\n\nEstas ventanas son de práctica."
+  ],
+  "마지막 창을 선택하면 바로 배치됩니다.": [
+    "마지막 창을 선택하면 바로 배치됩니다.",
+    "最後のウインドウを選ぶとすぐに配置します。",
+    "The layout applies when you select the last window.",
+    "选择最后一个窗口后立即排列。",
+    "La distribución se aplica al seleccionar la última ventana."
+  ],
+  "칸을 선택하고 그 위치에 놓을 창을 지정하세요.": [
+    "칸을 선택하고 그 위치에 놓을 창을 지정하세요.",
+    "枠を選び、そこに配置するウインドウを指定します。",
+    "Select a slot and choose a window for it.",
+    "选择一个区域，再选择要放入的窗口。",
+    "Selecciona una casilla y elige la ventana que irá en ella."
+  ],
+  "{0} / {1}개 선택": [
+    "{0} / {1}개 선택",
+    "{0} / {1} 選択済み",
+    "{0} of {1} selected",
+    "已选 {0} / {1}",
+    "{0} de {1} seleccionadas"
+  ],
+  "취소": [
+    "취소",
+    "キャンセル",
+    "Cancel",
+    "取消",
+    "Cancelar"
+  ],
+  "배치": [
+    "배치",
+    "配置",
+    "Arrange",
+    "排列",
+    "Organizar"
+  ],
+  "창 선택": [
+    "창 선택",
+    "ウインドウを選択",
+    "Choose window",
+    "选择窗口",
+    "Elegir ventana"
+  ],
+  "단축키 이벤트 연결 실패: {0}": [
+    "단축키 이벤트 연결 실패: {0}",
+    "ショートカットの接続に失敗しました：{0}",
+    "Could not connect keyboard shortcuts: {0}",
+    "无法连接快捷键：{0}",
+    "No se pudieron conectar los atajos: {0}"
+  ],
+  "{0}: 중복 {1}": [
+    "{0}: 중복 {1}",
+    "{0}：{1} が重複しています",
+    "{0}: Duplicate shortcut {1}",
+    "{0}：快捷键 {1} 重复",
+    "{0}: atajo duplicado {1}"
+  ],
+  "{0}: {1} 사용 중 ({2})": [
+    "{0}: {1} 사용 중 ({2})",
+    "{0}：{1} は使用中です（{2}）",
+    "{0}: {1} is in use ({2})",
+    "{0}：{1} 已被使用（{2}）",
+    "{0}: {1} está en uso ({2})"
+  ],
+  "키보드 입력 연결을 열지 못해 기본 단축키 방식을 사용합니다. 권한을 확인해 주세요.": [
+    "키보드 입력 연결을 열지 못해 기본 단축키 방식을 사용합니다. 권한을 확인해 주세요.",
+    "キーボード監視を開始できず標準のショートカットを使います。権限を確認してください。",
+    "Keyboard monitoring could not start. Using standard shortcuts. Check your permissions.",
+    "无法启动键盘监控，已改用标准快捷键。请检查权限。",
+    "No se pudo iniciar la supervisión del teclado. Se usan los atajos estándar. Comprueba los permisos."
+  ],
+  "모서리": [
+    "모서리",
+    "四隅",
+    "Edges & corners",
+    "边缘与角落",
+    "Bordes y esquinas"
+  ],
+  "3등분": [
+    "3등분",
+    "3分割",
+    "Thirds",
+    "三等分",
+    "Tercios"
+  ],
+  "6등분": [
+    "6등분",
+    "6分割",
+    "Sixths",
+    "六等分",
+    "Sextos"
+  ],
+  "일시 정지됨": [
+    "일시 정지됨",
+    "一時停止中",
+    "Paused",
+    "已暂停",
+    "En pausa"
+  ],
+  "설정": [
+    "설정",
+    "設定",
+    "Settings",
+    "设置",
+    "Ajustes"
+  ],
+  "손쉬운 사용 권한 설정": [
+    "손쉬운 사용 권한 설정",
+    "アクセシビリティ権限を設定",
+    "Set accessibility permissions",
+    "设置辅助功能权限",
+    "Configurar accesibilidad"
+  ],
+  "여러 창 나누기": [
+    "여러 창 나누기",
+    "複数ウインドウを分割",
+    "Arrange multiple windows",
+    "排列多个窗口",
+    "Organizar varias ventanas"
+  ],
+  "{0}분할": [
+    "{0}분할",
+    "{0}分割",
+    "{0}-way split",
+    "{0}分屏",
+    "Dividir en {0}"
+  ],
+  "현재 창 배치": [
+    "현재 창 배치",
+    "現在のウインドウを配置",
+    "Arrange the current window",
+    "排列当前窗口",
+    "Organizar ventana actual"
+  ],
+  "배치 종류": [
+    "배치 종류",
+    "配置の種類",
+    "Layout category",
+    "布局类别",
+    "Tipo de distribución"
+  ],
+  "연속 구역 배치": [
+    "연속 구역 배치",
+    "隣接する区画をまとめる",
+    "Combine adjacent zones",
+    "合并相邻区域",
+    "Combinar zonas contiguas"
+  ],
+  "{0}칸": [
+    "{0}칸",
+    "{0}区画",
+    "{0} zones",
+    "{0} 个区域",
+    "{0} zonas"
+  ],
+  "{0}–{1}번 구역": [
+    "{0}–{1}번 구역",
+    "区画 {0}–{1}",
+    "Zones {0}–{1}",
+    "区域 {0}–{1}",
+    "Zonas {0}–{1}"
+  ],
+  "다시 시작": [
+    "다시 시작",
+    "再開",
+    "Resume",
+    "继续",
+    "Reanudar"
+  ],
+  "일시 정지": [
+    "일시 정지",
+    "一時停止",
+    "Pause",
+    "暂停",
+    "Pausar"
+  ],
+  "경계 손잡이 끄기": [
+    "경계 손잡이 끄기",
+    "境界ハンドルをオフ",
+    "Disable divider handles",
+    "关闭分隔手柄",
+    "Desactivar los tiradores"
+  ],
+  "경계 손잡이 켜기": [
+    "경계 손잡이 켜기",
+    "境界ハンドルをオン",
+    "Enable divider handles",
+    "开启分隔手柄",
+    "Activar los tiradores"
+  ],
+  "{0} 다시 포함": [
+    "{0} 다시 포함",
+    "{0} を再び含める",
+    "Include {0} again",
+    "重新包含 {0}",
+    "Volver a incluir {0}"
+  ],
+  "{0} 배치에서 제외": [
+    "{0} 배치에서 제외",
+    "{0} を配置から除外",
+    "Exclude {0} from layouts",
+    "将 {0} 排除在布局之外",
+    "Excluir {0} de la distribución"
+  ],
+  "다른 디스플레이로 보내기": [
+    "다른 디스플레이로 보내기",
+    "別のディスプレイへ移動",
+    "Move to another display",
+    "移动到其他显示器",
+    "Mover a otra pantalla"
+  ],
+  "내 배치": [
+    "내 배치",
+    "マイレイアウト",
+    "My layouts",
+    "我的布局",
+    "Mis distribuciones"
+  ],
+  "연습 창 열기": [
+    "연습 창 열기",
+    "練習用ウインドウを開く",
+    "Open practice windows",
+    "打开练习窗口",
+    "Abrir ventanas de práctica"
+  ],
+  "도움말": [
+    "도움말",
+    "ヘルプ",
+    "Help",
+    "帮助",
+    "Ayuda"
+  ],
+  "SplitBar 정보": [
+    "SplitBar 정보",
+    "SplitBar について",
+    "About SplitBar",
+    "关于 SplitBar",
+    "Acerca de SplitBar"
+  ],
+  "앱 관리": [
+    "앱 관리",
+    "アプリの操作",
+    "App controls",
+    "应用操作",
+    "Controles de la aplicación"
+  ],
+  "두 창의 자리 바꾸기": [
+    "두 창의 자리 바꾸기",
+    "2つのウインドウを入れ替える",
+    "Swap the two windows",
+    "交换两个窗口",
+    "Intercambiar las ventanas"
+  ],
+  "두 창을 5:5로 되돌리기": [
+    "두 창을 5:5로 되돌리기",
+    "2つのウインドウを均等に戻す",
+    "Reset both windows to equal sizes",
+    "将两个窗口恢复为等分",
+    "Igualar el tamaño de ambas ventanas"
+  ],
+  "드래그하여 크기 조절 · 클릭하여 창 메뉴 열기": [
+    "드래그하여 크기 조절 · 클릭하여 창 메뉴 열기",
+    "ドラッグでサイズ変更、クリックでウインドウメニューを開く",
+    "Drag to resize. Click for window actions.",
+    "拖动可调整大小，点按可打开窗口操作。",
+    "Arrastra para cambiar el tamaño. Haz clic para ver las acciones."
+  ],
+  "나만의 배치": [
+    "나만의 배치",
+    "マイレイアウト",
+    "My layout",
+    "我的布局",
+    "Mi distribución"
+  ],
+  "파랑": [
+    "파랑",
+    "青",
+    "Blue",
+    "蓝色",
+    "Azul"
+  ],
+  "민트": [
+    "민트",
+    "ミント",
+    "Mint",
+    "薄荷绿",
+    "Menta"
+  ],
+  "주황": [
+    "주황",
+    "オレンジ",
+    "Orange",
+    "橙色",
+    "Naranja"
+  ],
+  "보라": [
+    "보라",
+    "紫",
+    "Purple",
+    "紫色",
+    "Morado"
+  ],
+  "빨강": [
+    "빨강",
+    "赤",
+    "Red",
+    "红色",
+    "Rojo"
+  ],
+  "분홍": [
+    "분홍",
+    "ピンク",
+    "Pink",
+    "粉色",
+    "Rosa"
+  ],
+  "노랑": [
+    "노랑",
+    "黄",
+    "Yellow",
+    "黄色",
+    "Amarillo"
+  ],
+  "초록": [
+    "초록",
+    "緑",
+    "Green",
+    "绿色",
+    "Verde"
+  ],
+  "청록": [
+    "청록",
+    "ティール",
+    "Teal",
+    "蓝绿色",
+    "Verde azulado"
+  ],
+  "하늘색": [
+    "하늘색",
+    "空色",
+    "Sky blue",
+    "天蓝色",
+    "Azul celeste"
+  ],
+  "인디고": [
+    "인디고",
+    "インディゴ",
+    "Indigo",
+    "靛蓝色",
+    "Índigo"
+  ],
+  "갈색": [
+    "갈색",
+    "茶",
+    "Brown",
+    "棕色",
+    "Marrón"
+  ],
+  "코랄": [
+    "코랄",
+    "コーラル",
+    "Coral",
+    "珊瑚色",
+    "Coral"
+  ],
+  "라임": [
+    "라임",
+    "ライム",
+    "Lime",
+    "青柠色",
+    "Lima"
+  ],
+  "네이비": [
+    "네이비",
+    "紺",
+    "Navy",
+    "海军蓝",
+    "Azul marino"
+  ],
+  "설정 저장 실패: {0}": [
+    "설정 저장 실패: {0}",
+    "設定を保存できません：{0}",
+    "Could not save settings: {0}",
+    "无法保存设置：{0}",
+    "No se pudieron guardar los ajustes: {0}"
+  ],
+  "동기화 파일을 읽을 수 없습니다: {0}": [
+    "동기화 파일을 읽을 수 없습니다: {0}",
+    "同期ファイルを読み込めません：{0}",
+    "Could not read the sync file: {0}",
+    "无法读取同步文件：{0}",
+    "No se pudo leer el archivo de sincronización: {0}"
+  ],
+  "iCloud Drive 안에 SplitBar 폴더를 선택하면 macOS가 설정 파일을 동기화합니다. 기존 파일이 있으면 불러옵니다.": [
+    "iCloud Drive 안에 SplitBar 폴더를 선택하면 macOS가 설정 파일을 동기화합니다. 기존 파일이 있으면 불러옵니다.",
+    "設定を同期する iCloud Drive のフォルダを選んでください。既存の設定があれば読み込みます。",
+    "Choose an iCloud Drive folder for settings sync. Existing settings will be loaded.",
+    "选择一个 iCloud 云盘文件夹来同步设置。已有设置将先被载入。",
+    "Elige una carpeta de iCloud Drive para sincronizar los ajustes. Se cargarán los ajustes existentes."
+  ],
+  "일반": [
+    "일반",
+    "一般",
+    "General",
+    "通用",
+    "General"
+  ],
+  "단축키": [
+    "단축키",
+    "ショートカット",
+    "Shortcuts",
+    "快捷键",
+    "Atajos"
+  ],
+  "드래그 / 초록 버튼": [
+    "드래그 / 초록 버튼",
+    "ドラッグ・緑ボタン",
+    "Drag & green button",
+    "拖动和绿色按钮",
+    "Arrastre y botón verde"
+  ],
+  "사용자 배치": [
+    "사용자 배치",
+    "マイレイアウト",
+    "Custom layouts",
+    "自定义布局",
+    "Distribuciones"
+  ],
+  "무시할 앱": [
+    "무시할 앱",
+    "除外アプリ",
+    "Excluded apps",
+    "排除的应用",
+    "Apps excluidas"
+  ],
+  "애니메이션": [
+    "애니메이션",
+    "アニメーション",
+    "Animations",
+    "动画",
+    "Animaciones"
+  ],
+  "동기화 / 정보": [
+    "동기화 / 정보",
+    "同期・情報",
+    "Sync & about",
+    "同步和关于",
+    "Sincronización"
+  ],
+  "두 창의 경계를, 하나의 손잡이로.": [
+    "두 창의 경계를, 하나의 손잡이로.",
+    "2つのウインドウを、1つのハンドルで。",
+    "One handle for two windows.",
+    "一个手柄调整两个窗口。",
+    "Un tirador para dos ventanas."
+  ],
+  "권한 허용됨": [
+    "권한 허용됨",
+    "権限あり",
+    "Access granted",
+    "已授权",
+    "Permiso concedido"
+  ],
+  "권한 필요": [
+    "권한 필요",
+    "権限が必要",
+    "Permission needed",
+    "需要权限",
+    "Permiso necesario"
+  ],
+  "권한 설정": [
+    "권한 설정",
+    "権限を設定",
+    "Set permissions",
+    "设置权限",
+    "Configurar permisos"
+  ],
+  "손쉬운 사용 권한을 켜야 두 창 사이에 손잡이가 나타납니다.": [
+    "손쉬운 사용 권한을 켜야 두 창 사이에 손잡이가 나타납니다.",
+    "境界ハンドルを表示するにはアクセシビリティ権限を有効にしてください。",
+    "Enable Accessibility access to show handles between windows.",
+    "启用辅助功能权限后，窗口之间才会显示手柄。",
+    "Activa el permiso de accesibilidad para mostrar los tiradores entre ventanas."
+  ],
+  "시스템 설정의 손쉬운 사용 목록에서 SplitBar을 켜세요. 목록에 없거나 이미 켜져 있는데 아래 기능이 작동하지 않으면 현재 앱을 목록에 다시 추가하세요.": [
+    "시스템 설정의 손쉬운 사용 목록에서 SplitBar을 켜세요. 목록에 없거나 이미 켜져 있는데 아래 기능이 작동하지 않으면 현재 앱을 목록에 다시 추가하세요.",
+    "システム設定のアクセシビリティで SplitBar を有効にしてください。表示されない場合や動作しない場合は、現在の SplitBar を追加し直してください。",
+    "Enable SplitBar in System Settings → Accessibility. If it is missing or does not work, add this copy of SplitBar to the list again.",
+    "在系统设置的辅助功能列表中启用 SplitBar。如果没有列出或仍无法使用，请将当前的 SplitBar 重新添加到列表。",
+    "Activa SplitBar en Ajustes del Sistema → Accesibilidad. Si no aparece o no funciona, vuelve a añadir esta copia de SplitBar."
+  ],
+  "Finder에서 현재 앱 보기": [
+    "Finder에서 현재 앱 보기",
+    "Finder で現在のアプリを表示",
+    "Show this app in Finder",
+    "在 Finder 中显示此应用",
+    "Mostrar esta app en Finder"
+  ],
+  "Finder에서 선택된 SplitBar 앱을 손쉬운 사용 목록으로 드래그하세요.": [
+    "Finder에서 선택된 SplitBar 앱을 손쉬운 사용 목록으로 드래그하세요.",
+    "Finder で選択された SplitBar をアクセシビリティのリストにドラッグしてください。",
+    "Drag the selected SplitBar app from Finder into the Accessibility list.",
+    "将 Finder 中选中的 SplitBar 拖入辅助功能列表。",
+    "Arrastra la app SplitBar seleccionada en Finder a la lista de Accesibilidad."
+  ],
+  "Magnet이 실행 중입니다. 충돌을 막기 위해 SplitBar을 일시 정지했습니다.": [
+    "Magnet이 실행 중입니다. 충돌을 막기 위해 SplitBar을 일시 정지했습니다.",
+    "Magnet が実行中のため、競合を避けるために SplitBar を一時停止しました。",
+    "SplitBar is paused while Magnet is running to avoid conflicts.",
+    "Magnet 正在运行。为避免冲突，SplitBar 已暂停。",
+    "SplitBar está en pausa mientras Magnet está abierto para evitar conflictos."
+  ],
+  "Magnet 종료 후 시작": [
+    "Magnet 종료 후 시작",
+    "Magnet を終了して開始",
+    "Quit Magnet and start",
+    "退出 Magnet 并开始",
+    "Cerrar Magnet e iniciar"
+  ],
+  "선택됨": [
+    "선택됨",
+    "選択済み",
+    "Selected",
+    "已选中",
+    "Seleccionado"
+  ],
+  "창 애니메이션": [
+    "창 애니메이션",
+    "ウインドウのアニメーション",
+    "Window animations",
+    "窗口动画",
+    "Animaciones de ventanas"
+  ],
+  "창 교환·배치·비율 복원에 애니메이션 사용": [
+    "창 교환·배치·비율 복원에 애니메이션 사용",
+    "入れ替え、配置、比率の復元をアニメーション",
+    "Animate swapping, arranging, and restoring proportions",
+    "为交换、排列和比例恢复启用动画",
+    "Animar el intercambio, la distribución y la restauración de proporciones"
+  ],
+  "창 교환 시간": [
+    "창 교환 시간",
+    "入れ替え時間",
+    "Swap duration",
+    "交换时长",
+    "Duración del intercambio"
+  ],
+  "배치·비율 복원 시간": [
+    "배치·비율 복원 시간",
+    "配置・比率復元の時間",
+    "Arrange and restore duration",
+    "排列和比例恢复时长",
+    "Duración de distribución y restauración"
+  ],
+  "시간을 줄이면 창이 더 빨리 이동합니다.": [
+    "시간을 줄이면 창이 더 빨리 이동합니다.",
+    "時間を短くすると、ウインドウが速く動きます。",
+    "Shorter durations move windows faster.",
+    "缩短时长可加快窗口移动。",
+    "Las duraciones más cortas mueven las ventanas más rápido."
+  ],
+  "macOS에서 동작 줄이기가 켜져 있어 창이 즉시 이동합니다.": [
+    "macOS에서 동작 줄이기가 켜져 있어 창이 즉시 이동합니다.",
+    "macOS の「視差効果を減らす」がオンなので、ウインドウをすぐに移動します。",
+    "macOS Reduce Motion is enabled. Windows move immediately.",
+    "macOS 已开启减弱动态效果，窗口会立即移动。",
+    "Reducir movimiento está activado en macOS. Las ventanas se moverán al instante."
+  ],
+  "애니메이션 기본값 복원": [
+    "애니메이션 기본값 복원",
+    "アニメーションを初期設定に戻す",
+    "Reset animation defaults",
+    "恢复默认动画设置",
+    "Restaurar animaciones predeterminadas"
+  ],
+  "언어": [
+    "언어",
+    "言語",
+    "Language",
+    "语言",
+    "Idioma"
+  ],
+  "앱 언어": [
+    "앱 언어",
+    "アプリの言語",
+    "App language",
+    "应用语言",
+    "Idioma de la aplicación"
+  ],
+  "동작": [
+    "동작",
+    "動作",
+    "Behavior",
+    "行为",
+    "Comportamiento"
+  ],
+  "가운데 손잡이로 두 창 함께 조절": [
+    "가운데 손잡이로 두 창 함께 조절",
+    "境界ハンドルで2つのウインドウを調整",
+    "Resize both windows with a divider handle",
+    "通过分隔手柄同时调整两个窗口",
+    "Redimensionar ambas ventanas con el tirador"
+  ],
+  "화면 가장자리로 드래그하여 배치": [
+    "화면 가장자리로 드래그하여 배치",
+    "画面の端にドラッグして配置",
+    "Snap windows to screen edges",
+    "拖到屏幕边缘进行排列",
+    "Ajustar ventanas a los bordes de la pantalla"
+  ],
+  "배치된 창을 끌어내면 원래 크기로 복원": [
+    "배치된 창을 끌어내면 원래 크기로 복원",
+    "ウインドウを引き出すと元のサイズに戻す",
+    "Restore size when dragging a tiled window away",
+    "拖出已排列的窗口时恢复原始大小",
+    "Restaurar el tamaño al arrastrar una ventana fuera de su zona"
+  ],
+  "세로 화면에서는 3분할 / 6분할 방향 자동 전환": [
+    "세로 화면에서는 3분할 / 6분할 방향 자동 전환",
+    "縦長ディスプレイで3分割と6分割の向きを切り替える",
+    "Rotate thirds and sixths on portrait displays",
+    "在竖屏显示器上切换三等分和六等分方向",
+    "Girar tercios y sextos en pantallas verticales"
+  ],
+  "메뉴 막대 아이콘 표시": [
+    "메뉴 막대 아이콘 표시",
+    "メニューバーアイコンを表示",
+    "Show menu bar icon",
+    "显示菜单栏图标",
+    "Mostrar icono en la barra de menús"
+  ],
+  "아이콘을 숨긴 뒤 설정을 열려면 SplitBar 앱을 다시 실행하세요.": [
+    "아이콘을 숨긴 뒤 설정을 열려면 SplitBar 앱을 다시 실행하세요.",
+    "アイコンを非表示にしている場合は、SplitBar を再度開くと設定が表示されます。",
+    "If the icon is hidden, reopen SplitBar to show Settings.",
+    "隐藏图标后，重新打开 SplitBar 即可显示设置。",
+    "Si el icono está oculto, vuelve a abrir SplitBar para acceder a los ajustes."
+  ],
+  "로그인할 때 시작": [
+    "로그인할 때 시작",
+    "ログイン時に起動",
+    "Open at login",
+    "登录时打开",
+    "Abrir al iniciar sesión"
+  ],
+  "로그인 시작 설정: {0}": [
+    "로그인 시작 설정: {0}",
+    "ログイン時の起動設定：{0}",
+    "Login item settings: {0}",
+    "登录项设置：{0}",
+    "Ajustes de inicio de sesión: {0}"
+  ],
+  "균등 배치": [
+    "균등 배치",
+    "均等配置",
+    "Equal splits",
+    "等分布局",
+    "División uniforme"
+  ],
+  "마지막 창을 선택하면 바로 배치": [
+    "마지막 창을 선택하면 바로 배치",
+    "最後のウインドウを選ぶと配置する",
+    "Arrange after selecting the last window",
+    "选择最后一个窗口后立即排列",
+    "Organizar al elegir la última ventana"
+  ],
+  "배치에 실패하면 나머지 창으로 다시 분할": [
+    "배치에 실패하면 나머지 창으로 다시 분할",
+    "配置できない場合は残りのウインドウを分割",
+    "Use remaining windows if a split fails",
+    "分屏失败时重新排列剩余窗口",
+    "Dividir las ventanas restantes si alguna no encaja"
+  ],
+  "모양": [
+    "모양",
+    "外観",
+    "Appearance",
+    "外观",
+    "Apariencia"
+  ],
+  "창 사이 간격": [
+    "창 사이 간격",
+    "ウインドウ間の間隔",
+    "Gap between windows",
+    "窗口间距",
+    "Espacio entre ventanas"
+  ],
+  "화면 바깥 여백": [
+    "화면 바깥 여백",
+    "画面の外側余白",
+    "Outer screen margin",
+    "屏幕外边距",
+    "Margen exterior de la pantalla"
+  ],
+  "손잡이 굵기": [
+    "손잡이 굵기",
+    "ハンドルの太さ",
+    "Handle thickness",
+    "手柄粗细",
+    "Grosor del tirador"
+  ],
+  "손잡이 길이": [
+    "손잡이 길이",
+    "ハンドルの長さ",
+    "Handle length",
+    "手柄长度",
+    "Longitud del tirador"
+  ],
+  "미리보기 불투명도": [
+    "미리보기 불투명도",
+    "プレビューの不透明度",
+    "Preview opacity",
+    "预览不透明度",
+    "Opacidad de la vista previa"
+  ],
+  "모양 기본값 복원": [
+    "모양 기본값 복원",
+    "外観を初期設定に戻す",
+    "Reset appearance defaults",
+    "恢复默认外观",
+    "Restaurar la apariencia predeterminada"
+  ],
+  "연습용 창 두 개 열기": [
+    "연습용 창 두 개 열기",
+    "練習用ウインドウを2つ開く",
+    "Open two practice windows",
+    "打开两个练习窗口",
+    "Abrir dos ventanas de práctica"
+  ],
+  "강조 색상": [
+    "강조 색상",
+    "アクセントカラー",
+    "Accent color",
+    "强调色",
+    "Color de acento"
+  ],
+  "글로벌 단축키 사용": [
+    "글로벌 단축키 사용",
+    "グローバルショートカットを使用",
+    "Enable global shortcuts",
+    "启用全局快捷键",
+    "Activar atajos globales"
+  ],
+  "다른 앱과 충돌: ": [
+    "다른 앱과 충돌: ",
+    "ほかのアプリと競合： ",
+    "Conflicts with other apps: ",
+    "与其他应用冲突：",
+    "Conflictos con otras aplicaciones: "
+  ],
+  "지정…": [
+    "지정…",
+    "割り当て…",
+    "Assign…",
+    "设置…",
+    "Asignar…"
+  ],
+  "단축키 해제": [
+    "단축키 해제",
+    "ショートカットの割り当てを解除",
+    "Remove shortcut",
+    "移除快捷键",
+    "Eliminar atajo"
+  ],
+  "SplitBar 기본 단축키로 복원": [
+    "SplitBar 기본 단축키로 복원",
+    "SplitBar の既定ショートカットに戻す",
+    "Reset to SplitBar defaults",
+    "恢复 SplitBar 默认快捷键",
+    "Restaurar los atajos de SplitBar"
+  ],
+  "가장자리 감지 폭": [
+    "가장자리 감지 폭",
+    "端の検出範囲",
+    "Edge trigger width",
+    "边缘触发宽度",
+    "Ancho de la zona de activación"
+  ],
+  "배치 대기 시간": [
+    "배치 대기 시간",
+    "配置までの待ち時間",
+    "Snap delay",
+    "贴靠延迟",
+    "Retraso del ajuste"
+  ],
+  "초": [
+    "초",
+    "秒",
+    "s",
+    "秒",
+    "s"
+  ],
+  "Control을 누른 채 드래그하면 스냅을 건너뜁니다. 아래쪽 가장자리를 따라 이동하면 1/3에서 2/3로 확장됩니다. 초광폭 화면은 최대 6칸을 이어 붙입니다.": [
+    "Control을 누른 채 드래그하면 스냅을 건너뜁니다. 아래쪽 가장자리를 따라 이동하면 1/3에서 2/3로 확장됩니다. 초광폭 화면은 최대 6칸을 이어 붙입니다.",
+    "Control を押しながらドラッグするとスナップしません。下端に沿って動かすと1/3から2/3に広がります。ウルトラワイドでは最大6区画を結合できます。",
+    "Hold Control while dragging to skip snapping. Slide along the bottom edge to extend from one third to two thirds. On ultrawide displays, combine up to six zones.",
+    "按住 Control 拖动可跳过贴靠。沿屏幕底部拖动可从三分之一扩展到三分之二。超宽屏最多可合并六个区域。",
+    "Mantén pulsada Control al arrastrar para omitir el ajuste. Desliza por el borde inferior para pasar de un tercio a dos tercios. En pantallas ultraanchas puedes combinar hasta seis zonas."
+  ],
+  "기본 감지 영역으로 복원": [
+    "기본 감지 영역으로 복원",
+    "既定の検出領域に戻す",
+    "Reset default trigger zones",
+    "恢复默认触发区域",
+    "Restaurar zonas de activación"
+  ],
+  "초록 버튼에 마우스를 올리면 SplitBar 메뉴 표시": [
+    "초록 버튼에 마우스를 올리면 SplitBar 메뉴 표시",
+    "緑ボタンにポインタを置くと SplitBar メニューを表示",
+    "Show the SplitBar menu when hovering over the green button",
+    "悬停绿色按钮时显示 SplitBar 菜单",
+    "Mostrar el menú de SplitBar al situar el puntero sobre el botón verde"
+  ],
+  "초록 버튼의 기본 클릭은 유지됩니다. macOS 자체 메뉴와 겹치면 이 옵션을 끌 수 있습니다.": [
+    "초록 버튼의 기본 클릭은 유지됩니다. macOS 자체 메뉴와 겹치면 이 옵션을 끌 수 있습니다.",
+    "緑ボタンは通常どおりクリックできます。macOS のメニューと重なる場合はオフにしてください。",
+    "The green button still works normally when clicked. Turn this off if the macOS menu overlaps it.",
+    "绿色按钮的常规点击行为保持不变。如果与 macOS 菜单重叠，可关闭此选项。",
+    "El botón verde sigue funcionando al pulsarlo. Desactiva esta opción si se superpone al menú de macOS."
+  ],
+  "화면의 사용 가능한 영역을 0–100%로 지정합니다. 메뉴, 단축키, 드래그 영역에서 사용할 수 있습니다.": [
+    "화면의 사용 가능한 영역을 0–100%로 지정합니다. 메뉴, 단축키, 드래그 영역에서 사용할 수 있습니다.",
+    "使用可能な画面領域を0〜100%で指定します。メニュー、ショートカット、端へのドラッグで使えます。",
+    "Specify a percentage of the usable screen area. Use it from the palette, a shortcut, or a drag zone.",
+    "按 0–100% 指定屏幕可用区域。布局可用于面板、快捷键或拖动触发区。",
+    "Define un porcentaje de la zona útil de la pantalla. Puedes usarlo desde el panel, con un atajo o arrastrando a una zona."
+  ],
+  "위치 {0}%, {1}% · 크기 {2}% × {3}%": [
+    "위치 {0}%, {1}% · 크기 {2}% × {3}%",
+    "位置 {0}%, {1}% ・サイズ {2}% × {3}%",
+    "Position {0}%, {1}% · Size {2}% × {3}%",
+    "位置 {0}%, {1}% · 大小 {2}% × {3}%",
+    "Posición {0} %, {1} % · Tamaño {2} % × {3} %"
+  ],
+  "삭제": [
+    "삭제",
+    "削除",
+    "Delete",
+    "删除",
+    "Eliminar"
+  ],
+  "배치 추가": [
+    "배치 추가",
+    "配置を追加",
+    "Add layout",
+    "添加布局",
+    "Añadir distribución"
+  ],
+  "선택한 앱에는 배치, 손잡이, 드래그 스냅을 적용하지 않습니다.": [
+    "선택한 앱에는 배치, 손잡이, 드래그 스냅을 적용하지 않습니다.",
+    "除外アプリのウインドウには、配置、ハンドル、ドラッグスナップが適用されません。",
+    "Excluded apps skip arrangement, divider handles, and drag snapping.",
+    "排除的应用不会参与布局，也不会显示手柄或响应拖动贴靠。",
+    "Las aplicaciones excluidas no se organizan, no muestran tiradores ni se ajustan al arrastrarlas."
+  ],
+  "제외 해제": [
+    "제외 해제",
+    "除外を解除",
+    "Remove exclusion",
+    "取消排除",
+    "Quitar exclusión"
+  ],
+  "앱 추가…": [
+    "앱 추가…",
+    "アプリを追加…",
+    "Add app…",
+    "添加应用…",
+    "Añadir app…"
+  ],
+  "설정 파일 동기화": [
+    "설정 파일 동기화",
+    "設定ファイルを同期",
+    "Sync settings file",
+    "同步设置文件",
+    "Sincronizar archivo de ajustes"
+  ],
+  "iCloud Drive의 폴더를 선택하면 macOS가 설정 파일을 다른 Mac에도 동기화합니다. 다른 Mac의 SplitBar에서도 같은 폴더를 선택하세요. 마지막으로 저장된 파일을 사용합니다.": [
+    "iCloud Drive의 폴더를 선택하면 macOS가 설정 파일을 다른 Mac에도 동기화합니다. 다른 Mac의 SplitBar에서도 같은 폴더를 선택하세요. 마지막으로 저장된 파일을 사용합니다.",
+    "iCloud Drive の同じフォルダを各 Mac の SplitBar で選ぶと設定が同期されます。最後に保存したファイルが使われます。",
+    "Choose the same iCloud Drive folder on each Mac to sync SplitBar settings. The most recently saved file is used.",
+    "在每台 Mac 的 SplitBar 中选择同一个 iCloud 云盘文件夹即可同步设置。系统使用最近保存的文件。",
+    "Elige la misma carpeta de iCloud Drive en SplitBar en cada Mac para sincronizar los ajustes. Se usa el archivo guardado más recientemente."
+  ],
+  "동기화 사용 안 함": [
+    "동기화 사용 안 함",
+    "同期なし",
+    "Sync disabled",
+    "已关闭同步",
+    "Sin sincronización"
+  ],
+  "동기화 폴더 선택…": [
+    "동기화 폴더 선택…",
+    "同期フォルダを選択…",
+    "Choose sync folder…",
+    "选择同步文件夹…",
+    "Elegir carpeta de sincronización…"
+  ],
+  "해제": [
+    "해제",
+    "解除",
+    "Disconnect",
+    "取消关联",
+    "Desvincular"
+  ],
+  "로그인 시작과 권한은 Mac마다 설정합니다. iCloud 계정 연결이나 저장 공간은 macOS에서 관리됩니다.": [
+    "로그인 시작과 권한은 Mac마다 설정합니다. iCloud 계정 연결이나 저장 공간은 macOS에서 관리됩니다.",
+    "ログイン時の起動と権限は Mac ごとに設定します。iCloud のアカウントとストレージは macOS が管理します。",
+    "Login items and permissions are set on each Mac. macOS manages your iCloud account and storage.",
+    "登录项和权限需在每台 Mac 上单独设置。iCloud 账户和存储由 macOS 管理。",
+    "El inicio de sesión y los permisos se configuran en cada Mac. macOS gestiona la cuenta de iCloud y el almacenamiento."
+  ],
+  "사용 도움말": [
+    "사용 도움말",
+    "使い方",
+    "Quick guide",
+    "使用指南",
+    "Guía rápida"
+  ],
+  "1. 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 SplitBar 허용\n2. 단축키나 메뉴로 창을 좌우 또는 상하로 배치\n3. 세로 손잡이는 좌우로, 가로 손잡이는 상하로 드래그. Option을 누르면 10% 단위로 조절\n4. 손잡이를 클릭한 뒤 위에 나타나는 화살표 버튼으로 두 창의 자리 바꾸기": [
+    "1. 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 SplitBar 허용\n2. 단축키나 메뉴로 창을 좌우 또는 상하로 배치\n3. 세로 손잡이는 좌우로, 가로 손잡이는 상하로 드래그. Option을 누르면 10% 단위로 조절\n4. 손잡이를 클릭한 뒤 위에 나타나는 화살표 버튼으로 두 창의 자리 바꾸기",
+    "1. システム設定のアクセシビリティで SplitBar を許可します。\n2. メニューまたはショートカットでウインドウを並べます。\n3. 境界をドラッグします。Option を押すと10%刻みになります。\n4. ハンドルをクリックし、矢印で2つのウインドウを入れ替えます。",
+    "1. Allow SplitBar in System Settings → Accessibility.\n2. Arrange windows with the palette or shortcuts.\n3. Drag the handle. Hold Option for 10% steps.\n4. Click the handle, then the arrows to swap the windows.",
+    "1. 在系统设置的辅助功能中允许 SplitBar。\n2. 使用面板或快捷键排列窗口。\n3. 拖动分隔手柄，按住 Option 可每次调整 10%。\n4. 点按手柄，再点按箭头交换窗口。",
+    "1. Autoriza SplitBar en Ajustes del Sistema → Accesibilidad.\n2. Organiza las ventanas con el panel o los atajos.\n3. Arrastra el tirador. Mantén pulsada Opción para usar pasos del 10 %.\n4. Haz clic en el tirador y luego en las flechas para intercambiar las ventanas."
+  ],
+  "손쉬운 사용 설정 열기": [
+    "손쉬운 사용 설정 열기",
+    "アクセシビリティ設定を開く",
+    "Open Accessibility Settings",
+    "打开辅助功能设置",
+    "Abrir los ajustes de accesibilidad"
+  ],
+  "설정 파일 보기": [
+    "설정 파일 보기",
+    "設定ファイルを表示",
+    "Show settings file",
+    "显示设置文件",
+    "Mostrar archivo de ajustes"
+  ],
+  "Swift · AppKit · Apple Silicon · macOS 13 이상\n창 배치와 설정은 Mac에서 처리합니다. 사용 기록을 수집하지 않습니다.": [
+    "Swift · AppKit · Apple Silicon · macOS 13 이상\n창 배치와 설정은 Mac에서 처리합니다. 사용 기록을 수집하지 않습니다.",
+    "Swift・AppKit・Apple Silicon・macOS 13以降\nウインドウ配置と設定は Mac 上で処理されます。利用履歴は収集しません。",
+    "Swift · AppKit · Apple silicon · macOS 13 or later\nWindow placement and settings are processed on your Mac. Usage history is not collected.",
+    "Swift · AppKit · Apple 芯片 · macOS 13 或更新版本\n窗口布局和设置均在 Mac 上处理，不收集使用记录。",
+    "Swift · AppKit · Apple Silicon · macOS 13 o posterior\nLa distribución y los ajustes se procesan en tu Mac. No se recopila el historial de uso."
+  ],
+  "전체 화면 / 최소화 / 고정 크기 창은 조절하지 않습니다. 앱이 허용하는 최소 크기까지만 줄어듭니다.": [
+    "전체 화면 / 최소화 / 고정 크기 창은 조절하지 않습니다. 앱이 허용하는 최소 크기까지만 줄어듭니다.",
+    "フルスクリーン、最小化、固定サイズのウインドウは対象外です。各アプリの最小サイズが適用されます。",
+    "Full-screen, minimized, and fixed-size windows are excluded. Each app controls its minimum size.",
+    "不调整全屏、最小化或固定大小的窗口。各应用自行限制最小窗口大小。",
+    "Se excluyen las ventanas a pantalla completa, minimizadas y de tamaño fijo. Cada app define su tamaño mínimo."
+  ],
+  "위쪽": [
+    "위쪽",
+    "上",
+    "Top",
+    "顶部",
+    "Arriba"
+  ],
+  "왼쪽": [
+    "왼쪽",
+    "左",
+    "Left",
+    "左侧",
+    "Izquierda"
+  ],
+  "오른쪽": [
+    "오른쪽",
+    "右",
+    "Right",
+    "右侧",
+    "Derecha"
+  ],
+  "왼쪽 위 모서리": [
+    "왼쪽 위 모서리",
+    "左上の隅",
+    "Top-left corner",
+    "左上角",
+    "Esquina superior izquierda"
+  ],
+  "오른쪽 위 모서리": [
+    "오른쪽 위 모서리",
+    "右上の隅",
+    "Top-right corner",
+    "右上角",
+    "Esquina superior derecha"
+  ],
+  "왼쪽 아래 모서리": [
+    "왼쪽 아래 모서리",
+    "左下の隅",
+    "Bottom-left corner",
+    "左下角",
+    "Esquina inferior izquierda"
+  ],
+  "오른쪽 아래 모서리": [
+    "오른쪽 아래 모서리",
+    "右下の隅",
+    "Bottom-right corner",
+    "右下角",
+    "Esquina inferior derecha"
+  ],
+  "아래쪽 왼쪽 1/3": [
+    "아래쪽 왼쪽 1/3",
+    "下端の左1/3",
+    "Left third of bottom edge",
+    "底部左三分之一",
+    "Tercio inferior izquierdo"
+  ],
+  "아래쪽 가운데 1/3": [
+    "아래쪽 가운데 1/3",
+    "下端の中央1/3",
+    "Middle third of bottom edge",
+    "底部中间三分之一",
+    "Tercio inferior central"
+  ],
+  "아래쪽 오른쪽 1/3": [
+    "아래쪽 오른쪽 1/3",
+    "下端の右1/3",
+    "Right third of bottom edge",
+    "底部右三分之一",
+    "Tercio inferior derecho"
+  ],
+  "Command, Control 또는 Option을 포함해 눌러 주세요.": [
+    "Command, Control 또는 Option을 포함해 눌러 주세요.",
+    "Command、Control、Option のいずれかを含めて押してください。",
+    "Include Command, Control, or Option.",
+    "请按下包含 Command、Control 或 Option 的组合。",
+    "Incluye Comando, Control u Opción."
+  ],
+  "단축키 변경": [
+    "단축키 변경",
+    "ショートカットを変更",
+    "Change shortcut",
+    "更改快捷键",
+    "Cambiar atajo"
+  ],
+  "키 조합을 누르세요": [
+    "키 조합을 누르세요",
+    "キーの組み合わせを押してください",
+    "Press a key combination",
+    "按下组合键",
+    "Pulsa una combinación de teclas"
+  ],
+  "이 조합을 저장합니다.": [
+    "이 조합을 저장합니다.",
+    "この組み合わせを保存します。",
+    "This key combination will be saved.",
+    "将保存此组合键。",
+    "Se guardará esta combinación."
+  ],
+  "이미 다른 명령에 지정되어 있습니다. 다른 조합을 선택해 주세요.": [
+    "이미 다른 명령에 지정되어 있습니다. 다른 조합을 선택해 주세요.",
+    "別の操作に割り当て済みです。ほかの組み合わせを選んでください。",
+    "Already assigned to another action. Choose a different combination.",
+    "已分配给其他操作。请选择不同的组合。",
+    "Ya está asignada a otra acción. Elige una combinación distinta."
+  ],
+  "저장": [
+    "저장",
+    "保存",
+    "Save",
+    "保存",
+    "Guardar"
+  ],
+  "사용자 지정 배치": [
+    "사용자 지정 배치",
+    "カスタム配置",
+    "Custom layout",
+    "自定义布局",
+    "Distribución personalizada"
+  ],
+  "이름": [
+    "이름",
+    "名前",
+    "Name",
+    "名称",
+    "Nombre"
+  ],
+  "왼쪽 %": [
+    "왼쪽 %",
+    "左 %",
+    "Left %",
+    "左侧 %",
+    "Izquierda %"
+  ],
+  "위쪽 %": [
+    "위쪽 %",
+    "上 %",
+    "Top %",
+    "顶部 %",
+    "Arriba %"
+  ],
+  "너비 %": [
+    "너비 %",
+    "幅 %",
+    "Width %",
+    "宽度 %",
+    "Ancho %"
+  ],
+  "높이 %": [
+    "높이 %",
+    "高さ %",
+    "Height %",
+    "高度 %",
+    "Alto %"
+  ],
+  "화면 밖으로 나가지 않도록 0–100% 범위로 입력하세요.": [
+    "화면 밖으로 나가지 않도록 0–100% 범위로 입력하세요.",
+    "画面からはみ出さないように、0〜100%の範囲で入力してください。",
+    "Enter values within 0–100% so the layout fits on screen.",
+    "请输入 0–100% 范围内的值，确保布局位于屏幕内。",
+    "Introduce valores entre 0 y 100 % para que la distribución quepa en la pantalla."
+  ],
+  "SplitBar이 일시 정지되어 있습니다.": [
+    "SplitBar이 일시 정지되어 있습니다.",
+    "SplitBar は一時停止中です。",
+    "SplitBar is paused.",
+    "SplitBar 已暂停。",
+    "SplitBar está en pausa."
+  ],
+  "시스템 설정에서 SplitBar의 손쉬운 사용 권한을 켜 주세요.": [
+    "시스템 설정에서 SplitBar의 손쉬운 사용 권한을 켜 주세요.",
+    "システム設定で SplitBar のアクセシビリティ権限を有効にしてください。",
+    "Enable Accessibility access for SplitBar in System Settings.",
+    "请在系统设置中启用 SplitBar 的辅助功能权限。",
+    "Activa el permiso de accesibilidad de SplitBar en Ajustes del Sistema."
+  ],
+  "조절 가능한 일반 창을 선택해 주세요.": [
+    "조절 가능한 일반 창을 선택해 주세요.",
+    "サイズ変更できる通常のウインドウを選んでください。",
+    "Select a resizable standard window.",
+    "请选择可以调整大小的普通窗口。",
+    "Selecciona una ventana normal que se pueda redimensionar."
+  ],
+  "이 창의 저장된 원래 크기가 없습니다.": [
+    "이 창의 저장된 원래 크기가 없습니다.",
+    "このウインドウの元のサイズは保存されていません。",
+    "No original size was saved for this window.",
+    "没有保存此窗口的原始大小。",
+    "No se guardó el tamaño original de esta ventana."
+  ],
+  "연결된 화면이 하나입니다.": [
+    "연결된 화면이 하나입니다.",
+    "ディスプレイが1台だけ接続されています。",
+    "Only one display is connected.",
+    "只连接了一个显示器。",
+    "Solo hay una pantalla conectada."
+  ],
+  "현재 화면에 배치할 수 있는 창이 없습니다.": [
+    "현재 화면에 배치할 수 있는 창이 없습니다.",
+    "この画面に配置できるウインドウがありません。",
+    "No eligible windows on this display.",
+    "此屏幕没有可排列的窗口。",
+    "No hay ventanas disponibles en esta pantalla."
+  ],
+  "현재 화면에 배치할 수 있는 창이 하나뿐입니다.": [
+    "현재 화면에 배치할 수 있는 창이 하나뿐입니다.",
+    "この画面に配置できるウインドウは1つだけです。",
+    "Only one eligible window on this display.",
+    "此屏幕只有一个可排列的窗口。",
+    "Solo hay una ventana disponible en esta pantalla."
+  ],
+  "현재 화면에 배치할 수 있는 창이 {0}개뿐입니다.": [
+    "현재 화면에 배치할 수 있는 창이 {0}개뿐입니다.",
+    "この画面に配置できるウインドウは{0}個だけです。",
+    "Only {0} eligible windows on this display.",
+    "此屏幕只有 {0} 个可排列的窗口。",
+    "Solo hay {0} ventanas disponibles en esta pantalla."
+  ],
+  "선택한 창이 바뀌었습니다. 단축키를 눌러 다시 선택하세요.": [
+    "선택한 창이 바뀌었습니다. 단축키를 눌러 다시 선택하세요.",
+    "選択したウインドウが変わりました。ショートカットを押して選び直してください。",
+    "The selected windows have changed. Press the shortcut to choose again.",
+    "所选窗口已变化。请按快捷键重新选择。",
+    "Las ventanas seleccionadas han cambiado. Pulsa el atajo para elegirlas de nuevo."
+  ],
+  "너비": [
+    "너비",
+    "幅",
+    "Width",
+    "宽度",
+    "Ancho"
+  ],
+  "높이": [
+    "높이",
+    "高さ",
+    "Height",
+    "高度",
+    "Alto"
+  ],
+  "{0} {1}pt가 필요하지만 {2}pt로 조정됨": [
+    "{0} {1}pt가 필요하지만 {2}pt로 조정됨",
+    "必要な{0}は{1}pt、実際は{2}pt",
+    "{0}: {1} pt required, {2} pt applied",
+    "{0}需要 {1} 点，实际应用 {2} 点",
+    "{0}: se necesitan {1} pt, se aplicaron {2} pt"
+  ],
+  "목표 위치에 놓을 수 없음": [
+    "목표 위치에 놓을 수 없음",
+    "目標の位置に移動できません",
+    "Could not move to the requested position",
+    "无法移动到目标位置",
+    "No se pudo mover a la posición solicitada"
+  ],
+  "요청한 크기와 위치로 균등하게 배치할 수 없습니다.": [
+    "요청한 크기와 위치로 균등하게 배치할 수 없습니다.",
+    "指定した位置とサイズで均等に配置できません。",
+    "Could not arrange windows at the requested sizes and positions.",
+    "无法按要求的位置和大小等分排列。",
+    "No se pudo dividir con las posiciones y tamaños solicitados."
+  ],
+  "창을 배치했지만 일부 창을 최소화할 수 없습니다.": [
+    "창을 배치했지만 일부 창을 최소화할 수 없습니다.",
+    "配置しましたが、一部のウインドウは最小化できませんでした。",
+    "Windows arranged. Some windows could not be minimized.",
+    "已排列窗口，但部分窗口无法最小化。",
+    "Se organizaron las ventanas, pero algunas no se pudieron minimizar."
+  ],
+  "배치 가능한 창 {0}개로 분할했습니다.": [
+    "배치 가능한 창 {0}개로 분할했습니다.",
+    "配置できるウインドウ{0}個で分割しました。",
+    "Arranged {0} eligible windows.",
+    "已排列 {0} 个符合条件的窗口。",
+    "Se distribuyeron {0} ventanas disponibles."
+  ],
+  "이미 균등하게 배치되어 있습니다.": [
+    "이미 균등하게 배치되어 있습니다.",
+    "すでに均等に配置されています。",
+    "Windows are already arranged evenly.",
+    "窗口已等分排列。",
+    "Las ventanas ya están distribuidas de forma uniforme."
+  ],
+  "창을 균등하게 배치했습니다.": [
+    "창을 균등하게 배치했습니다.",
+    "均等に配置しました。",
+    "Windows arranged evenly.",
+    "已等分排列窗口。",
+    "Ventanas distribuidas de forma uniforme."
+  ],
+  "제외 · ": [
+    "제외 · ",
+    "除外 ・ ",
+    "Excluded · ",
+    "已排除 · ",
+    "Excluida · "
+  ],
+  "앱이 창 크기 변경을 거부했습니다.": [
+    "앱이 창 크기 변경을 거부했습니다.",
+    "アプリがウインドウのサイズ変更を拒否しました。",
+    "The app rejected the resize.",
+    "应用拒绝调整窗口大小。",
+    "La app rechazó el cambio de tamaño."
+  ],
+  "앱의 최소 크기 또는 창 제한 때문에 배치가 일부 조정되었습니다.": [
+    "앱의 최소 크기 또는 창 제한 때문에 배치가 일부 조정되었습니다.",
+    "アプリの最小サイズや制限に合わせて配置を調整しました。",
+    "The layout was adjusted to fit the app's window constraints.",
+    "已根据应用的窗口大小限制调整布局。",
+    "La distribución se adaptó a los límites de la ventana."
+  ],
+  "창을 배치했습니다.": [
+    "창을 배치했습니다.",
+    "ウインドウを配置しました。",
+    "Window arranged.",
+    "窗口已排列。",
+    "Ventana organizada."
+  ],
+  "창의 최소 크기나 앱 제한 때문에 조절할 수 없습니다.": [
+    "창의 최소 크기나 앱 제한 때문에 조절할 수 없습니다.",
+    "アプリの最小サイズや制限のため調整できません。",
+    "The app's window constraints prevent resizing.",
+    "应用的窗口大小限制阻止了调整。",
+    "Los límites de la app impiden cambiar el tamaño."
+  ],
+  "창 2개 균등 배치": [
+    "창 2개 균등 배치",
+    "ウインドウ2つを均等配置",
+    "Split two windows evenly",
+    "等分排列两个窗口",
+    "Dividir dos ventanas por igual"
+  ],
+  "창 3개 균등 배치": [
+    "창 3개 균등 배치",
+    "ウインドウ3つを均等配置",
+    "Split three windows evenly",
+    "等分排列三个窗口",
+    "Dividir tres ventanas por igual"
+  ],
+  "창 4개 균등 배치": [
+    "창 4개 균등 배치",
+    "ウインドウ4つを均等配置",
+    "Split four windows evenly",
+    "等分排列四个窗口",
+    "Dividir cuatro ventanas por igual"
+  ],
+  "가운데": [
+    "가운데",
+    "中央",
+    "Middle",
+    "中间",
+    "Centro"
+  ],
+  "왼쪽 위": [
+    "왼쪽 위",
+    "左上",
+    "Top left",
+    "左上",
+    "Arriba izq."
+  ],
+  "오른쪽 위": [
+    "오른쪽 위",
+    "右上",
+    "Top right",
+    "右上",
+    "Arriba der."
+  ],
+  "왼쪽 아래": [
+    "왼쪽 아래",
+    "左下",
+    "Bottom left",
+    "左下",
+    "Abajo izq."
+  ],
+  "오른쪽 아래": [
+    "오른쪽 아래",
+    "右下",
+    "Bottom right",
+    "右下",
+    "Abajo der."
+  ],
+  "왼쪽 반": [
+    "왼쪽 반",
+    "左半分",
+    "Left half",
+    "左半屏",
+    "Mitad izq."
+  ],
+  "오른쪽 반": [
+    "오른쪽 반",
+    "右半分",
+    "Right half",
+    "右半屏",
+    "Mitad der."
+  ],
+  "위쪽 반": [
+    "위쪽 반",
+    "上半分",
+    "Top half",
+    "上半屏",
+    "Mitad sup."
+  ],
+  "아래쪽 반": [
+    "아래쪽 반",
+    "下半分",
+    "Bottom half",
+    "下半屏",
+    "Mitad inf."
+  ],
+  "왼쪽 열": [
+    "왼쪽 열",
+    "左の列",
+    "Left column",
+    "左列",
+    "Columna izq."
+  ],
+  "가운데 열": [
+    "가운데 열",
+    "中央の列",
+    "Middle column",
+    "中间列",
+    "Columna central"
+  ],
+  "오른쪽 열": [
+    "오른쪽 열",
+    "右の列",
+    "Right column",
+    "右列",
+    "Columna der."
+  ],
+  "왼쪽 두 열": [
+    "왼쪽 두 열",
+    "左2列",
+    "Left two columns",
+    "左侧两列",
+    "2 col. izq."
+  ],
+  "가운데 넓게": [
+    "가운데 넓게",
+    "中央を広く",
+    "Wide center",
+    "居中加宽",
+    "Centro ancho"
+  ],
+  "오른쪽 두 열": [
+    "오른쪽 두 열",
+    "右2列",
+    "Right two columns",
+    "右侧两列",
+    "2 col. der."
+  ],
+  "다음 디스플레이": [
+    "다음 디스플레이",
+    "次のディスプレイ",
+    "Next display",
+    "下一个显示器",
+    "Pantalla siguiente"
+  ],
+  "이전 디스플레이": [
+    "이전 디스플레이",
+    "前のディスプレイ",
+    "Previous display",
+    "上一个显示器",
+    "Pantalla anterior"
+  ],
+  "화면 채우기": [
+    "화면 채우기",
+    "画面いっぱい",
+    "Fill screen",
+    "填满屏幕",
+    "Llenar pantalla"
+  ],
+  "가운데 놓기": [
+    "가운데 놓기",
+    "中央に置く",
+    "Center window",
+    "居中窗口",
+    "Centrar ventana"
+  ],
+  "이전 크기": [
+    "이전 크기",
+    "前のサイズ",
+    "Restore size",
+    "恢复大小",
+    "Restaurar tamaño"
+  ],
+  "위쪽 행": [
+    "위쪽 행",
+    "上の行",
+    "Top row",
+    "顶部行",
+    "Fila superior"
+  ],
+  "가운데 행": [
+    "가운데 행",
+    "中央の行",
+    "Middle row",
+    "中间行",
+    "Fila central"
+  ],
+  "아래쪽 행": [
+    "아래쪽 행",
+    "下の行",
+    "Bottom row",
+    "底部行",
+    "Fila inferior"
+  ],
+  "1번 구역": [
+    "1번 구역",
+    "区画1",
+    "Zone 1",
+    "区域 1",
+    "Zona 1"
+  ],
+  "2번 구역": [
+    "2번 구역",
+    "区画2",
+    "Zone 2",
+    "区域 2",
+    "Zona 2"
+  ],
+  "3번 구역": [
+    "3번 구역",
+    "区画3",
+    "Zone 3",
+    "区域 3",
+    "Zona 3"
+  ],
+  "4번 구역": [
+    "4번 구역",
+    "区画4",
+    "Zone 4",
+    "区域 4",
+    "Zona 4"
+  ],
+  "5번 구역": [
+    "5번 구역",
+    "区画5",
+    "Zone 5",
+    "区域 5",
+    "Zona 5"
+  ],
+  "6번 구역": [
+    "6번 구역",
+    "区画6",
+    "Zone 6",
+    "区域 6",
+    "Zona 6"
+  ],
+  "창 크기 제한 시": [
+    "창 크기 제한 시",
+    "サイズ制限がある場合",
+    "When a window has a size limit",
+    "窗口大小受限时",
+    "Si una ventana tiene un límite de tamaño"
+  ],
+  "최소 크기에 맞춰 배치": [
+    "최소 크기에 맞춰 배치",
+    "最小サイズに合わせて配置",
+    "Fit to minimum window sizes",
+    "按窗口最小尺寸排列",
+    "Ajustar al tamaño mínimo"
+  ],
+  "맞지 않는 창을 제외하고 다시 배치": [
+    "맞지 않는 창을 제외하고 다시 배치",
+    "収まらないウインドウを除いて再配置",
+    "Rearrange without windows that don’t fit",
+    "排除放不下的窗口后重新排列",
+    "Reorganizar sin las ventanas que no caben"
+  ],
+  "기존 배치 유지": [
+    "기존 배치 유지",
+    "元の配置を維持",
+    "Keep the original layout",
+    "保留原有布局",
+    "Mantener la disposición original"
+  ],
+  "설정 → 일반 → 균등 배치에서 이 동작을 바꿀 수 있습니다.": [
+    "설정 → 일반 → 균등 배치에서 이 동작을 바꿀 수 있습니다.",
+    "この動作は「設定 → 一般 → 均等配置」で変更できます。",
+    "Change this behavior in Settings → General → Equal splits.",
+    "可在“设置 → 通用 → 等分布局”中更改此行为。",
+    "Puedes cambiar esta opción en Ajustes → General → División uniforme."
+  ],
+  "창 {0}개의 최소 크기에 맞춰 분할했습니다.": [
+    "창 {0}개의 최소 크기에 맞춰 분할했습니다.",
+    "{0}個のウインドウを最小サイズに合わせて配置しました。",
+    "Arranged {0} windows to fit their minimum sizes.",
+    "已按最小尺寸排列 {0} 个窗口。",
+    "Se han organizado {0} ventanas respetando su tamaño mínimo."
+  ],
+  "{0} · 최소 {1}보다 작게 줄일 수 없음": [
+    "{0} · 최소 {1}보다 작게 줄일 수 없음",
+    "{0} · 最小サイズ（{1}）より小さくできません",
+    "{0} · Cannot resize below its minimum ({1})",
+    "{0} · 无法缩小到最小尺寸（{1}）以下",
+    "{0} · No puede reducirse por debajo de su mínimo ({1})"
+  ],
+  "목표 크기나 위치를 적용할 수 없음": [
+    "목표 크기나 위치를 적용할 수 없음",
+    "指定のサイズまたは位置を適用できません",
+    "Could not apply the target size or position",
+    "无法应用目标尺寸或位置",
+    "No se pudo aplicar el tamaño o la posición solicitados"
+  ],
+  "{0} 창은 최소 크기라 더 작게 줄일 수 없습니다.": [
+    "{0} 창은 최소 크기라 더 작게 줄일 수 없습니다.",
+    "{0}のウインドウは最小サイズです。これ以上小さくできません。",
+    "The {0} window is at its minimum size.",
+    "{0} 窗口已达到最小尺寸，无法继续缩小。",
+    "La ventana de {0} ya está en su tamaño mínimo."
+  ],
+  "SplitBar 시작하기": [
+    "SplitBar 시작하기",
+    "SplitBar を使い始める",
+    "Get started with SplitBar",
+    "开始使用 SplitBar",
+    "Primeros pasos con SplitBar"
+  ],
+  "창 제어 허용": [
+    "창 제어 허용",
+    "ウインドウ操作を許可",
+    "Allow window control",
+    "允许控制窗口",
+    "Permitir el control de ventanas"
+  ],
+  "시스템 설정의 손쉬운 사용에서 SplitBar를 허용하세요.": [
+    "시스템 설정의 손쉬운 사용에서 SplitBar를 허용하세요.",
+    "システム設定の「アクセシビリティ」で SplitBar を許可します。",
+    "Allow SplitBar in Accessibility in System Settings.",
+    "请在系统设置的“辅助功能”中允许 SplitBar。",
+    "Autoriza SplitBar en Accesibilidad, dentro de Ajustes del Sistema."
+  ],
+  "창 나누기": [
+    "창 나누기",
+    "ウインドウを分割",
+    "Split your windows",
+    "分屏排列窗口",
+    "Dividir ventanas"
+  ],
+  "메뉴 막대의 SplitBar 아이콘을 눌러 2·3·4분할을 선택하세요.": [
+    "메뉴 막대의 SplitBar 아이콘을 눌러 2·3·4분할을 선택하세요.",
+    "メニューバーの SplitBar アイコンをクリックし、2・3・4分割を選びます。",
+    "Click the SplitBar icon in the menu bar and choose a 2-, 3-, or 4-way split.",
+    "点击菜单栏中的 SplitBar 图标，选择二、三或四分屏。",
+    "Pulsa el icono de SplitBar en la barra de menús y elige dividir en dos, tres o cuatro."
+  ],
+  "나란한 창 조절하기": [
+    "나란한 창 조절하기",
+    "隣り合うウインドウを調整",
+    "Adjust adjacent windows",
+    "调整相邻窗口",
+    "Ajustar ventanas contiguas"
+  ],
+  "확인": [
+    "확인",
+    "OK",
+    "OK",
+    "确定",
+    "Aceptar"
+  ],
+  "바를 드래그해 두 창의 크기를 조절하세요. 바를 누르면 자리 교환 메뉴가 열립니다.": [
+    "바를 드래그해 두 창의 크기를 조절하세요. 바를 누르면 자리 교환 메뉴가 열립니다.",
+    "バーをドラッグして2つのウインドウのサイズを調整します。クリックすると位置を入れ替えるメニューが開きます。",
+    "Drag the bar to resize both windows. Click it to open the swap menu.",
+    "拖动分隔条可调整两个窗口的大小，点击分隔条可打开位置互换菜单。",
+    "Arrastra la barra para ajustar el tamaño de ambas ventanas. Púlsala para abrir el menú de intercambio."
+  ],
+  "설치 파일을 휴지통으로 이동할까요?": [
+    "설치 파일을 휴지통으로 이동할까요?",
+    "インストールファイルをゴミ箱に入れますか？",
+    "Move the installer to the Trash?",
+    "将安装文件移到废纸篓吗？",
+    "¿Mover el instalador a la papelera?"
+  ],
+  "파일 유지": [
+    "파일 유지",
+    "ファイルを残す",
+    "Keep File",
+    "保留文件",
+    "Conservar el archivo"
+  ],
+  "휴지통으로 이동": [
+    "휴지통으로 이동",
+    "ゴミ箱に入れる",
+    "Move to Trash",
+    "移到废纸篓",
+    "Mover a la papelera"
+  ]
+}
