@@ -1,24 +1,3 @@
-.build/
-dist/
-.DS_Store
-/Resources/AppIcon.icns
-/archive/
-/TestResults/
-
-// swift-tools-version: 5.9
-import PackageDescription
-
-let package = Package(
-    name: "SplitBar",
-    platforms: [.macOS(.v13)],
-    products: [.executable(name: "SplitBar", targets: ["TwinSnap"])],
-    targets: [
-        .target(name: "TwinSnapCore"),
-        .executableTarget(name: "TwinSnap", dependencies: ["TwinSnapCore"]),
-        .testTarget(name: "TwinSnapCoreTests", dependencies: ["TwinSnapCore"])
-    ]
-)
-
 # SplitBar 1.0
 
 SplitBar is a native window manager for **Apple Silicon Macs running macOS 13 or later**. Drag the divider between two adjacent windows to resize them together. SplitBar detects both windows it arranged and windows you positioned yourself.
