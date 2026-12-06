@@ -3,6 +3,11 @@
 SplitBar is a native window manager for **Apple Silicon Macs running macOS 13 or later**. Drag the divider between two adjacent windows to resize them together. SplitBar detects both windows it arranged and windows you positioned yourself.
 
 Built with Swift, AppKit, SwiftUI, and the macOS Accessibility API. The app supports English, Korean, Japanese, Simplified Chinese, and Spanish. Change the language in **Settings → General → Language**.
+## Demo
+
+
+https://github.com/user-attachments/assets/969cc0e6-c971-4864-9743-e7e66a41cd2f
+
 
 ## Installation
 
