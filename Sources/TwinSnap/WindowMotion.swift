@@ -31,9 +31,10 @@ final class WindowMotion: NSObject {
     private var lastSizeWrite: CFTimeInterval = 0
     private var fitting: GroupLayout.Fitting?
     private var fitRetries = 0
-    private var groupSizeWriteTimes: [CFTimeInterval]
+    private var groupWriteCost: [CFTimeInterval]
     private var nextGroupResize: [Int]
-    private var pendingGroupSizes: [Int: CGSize] = [:]
+    private var pendingGroupSizes: [Int: (size: CGSize, time: CFTimeInterval)] = [:]
+    private var lastGroupProbe: CFTimeInterval = 0
     private var animated = false
     var groupRestrictions: [Int: CGSize] { fitting?.restrictions ?? [:] }
     var groupMinimums: [Int: CGSize] { fitting?.minimums ?? [:] }
@@ -81,7 +82,7 @@ final class WindowMotion: NSObject {
         self.completed = completed
         lastPositions = transitions.map { $0.from.origin }
         lastSizes = transitions.map { $0.from.size }
-        groupSizeWriteTimes = Array(repeating:0,count:windows.count)
+        groupWriteCost = Array(repeating:0,count:windowGroups.count)
         nextGroupResize = Array(repeating:0,count:windowGroups.count)
         ticks = DispatchSource.makeUserDataAddSource(queue:worker)
         super.init()
@@ -90,6 +91,7 @@ final class WindowMotion: NSObject {
     }
 
     func start(on screen: NSScreen?, animated: Bool = true) {
+        started = CACurrentMediaTime()
         self.animated = animated
         if let fitting, let targets = fitting.targets {
             transitions = zip(transitions,targets).map { FrameTransition(from:$0.from,to:$1) }
@@ -186,58 +188,70 @@ final class WindowMotion: NSObject {
         let frames = transitions.map { $0.frame(at:elapsed/segmentDuration) }
         let positions = frames.map { CGPoint(x:$0.minX.rounded(),y:$0.minY.rounded()) }
         let previousPositions = lastPositions, previousSizes = lastSizes
-        // Position updates stay synchronized to the display. Limiting content resizes gives
-        // external apps time to redraw. Stagger windows that share one app's event loop.
-        let sizes = nextGroupSizes(at:now,progress:(elapsed + 0.035)/segmentDuration)
-        _ = applyFrame { [windows] i in
-            let shrink = sizes[i].width < previousSizes[i].width || sizes[i].height < previousSizes[i].height
-            if shrink { _ = windows[i].setSize(sizes[i]) }
-            if positions[i] != previousPositions[i] { _ = windows[i].setPosition(positions[i]) }
-            if !shrink, sizes[i] != previousSizes[i] { _ = windows[i].setSize(sizes[i]) }
-            return true
+        // Independent apps can redraw concurrently. Within each app, write both edges
+        // on the same tick when fast, and rotate the resize budget when AX gets slow.
+        var sizes = previousSizes
+        var costs = groupWriteCost
+        var next = nextGroupResize
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: windowGroups.count) { group in
+            let indices = self.windowGroups[group]
+            let start = self.nextGroupResize[group]
+            let began = CACurrentMediaTime()
+            let budget = 1.0 / 120
+            let slow = self.groupWriteCost[group] > budget
+            var resized = false
+            var writes: [(Int, CGSize)] = []
+            var nextStart = start
+            for offset in indices.indices {
+                let slot = (start + offset) % indices.count
+                let i = indices[slot]
+                let window = self.windows[i]
+                let size = CGSize(width:frames[i].width.rounded(),height:frames[i].height.rounded())
+                let resize = size != previousSizes[i] && (!resized || (!slow && CACurrentMediaTime()-began < budget))
+                let shrink = size.width < previousSizes[i].width || size.height < previousSizes[i].height
+                if resize && shrink { _ = window.setSize(size) }
+                if positions[i] != previousPositions[i] { _ = window.setPosition(positions[i]) }
+                if resize && !shrink { _ = window.setSize(size) }
+                if resize {
+                    writes.append((i,size))
+                    resized = true
+                    nextStart = (slot+1) % indices.count
+                }
+            }
+            let cost = CACurrentMediaTime()-began
+            lock.lock()
+            for (i,size) in writes { sizes[i] = size }
+            costs[group] = self.groupWriteCost[group] * 0.5 + cost * 0.5
+            next[group] = nextStart
+            lock.unlock()
         }
+        groupWriteCost = costs
+        nextGroupResize = next
         lastPositions = positions
         lastSizes = sizes
         if let fitting {
-            for i in sizes.indices {
+            for i in sizes.indices where pendingGroupSizes[i] == nil {
                 let known = fitting.minimums[i] ?? .zero
                 let shrinkWidth = sizes[i].width < previousSizes[i].width && (known.width == 0 || sizes[i].width < known.width)
                 let shrinkHeight = sizes[i].height < previousSizes[i].height && (known.height == 0 || sizes[i].height < known.height)
-                if shrinkWidth || shrinkHeight { pendingGroupSizes[i] = sizes[i] }
+                if shrinkWidth || shrinkHeight { pendingGroupSizes[i] = (sizes[i],now) }
             }
         }
-    }
-
-    private func nextGroupSizes(at now: CFTimeInterval, progress: Double) -> [CGSize] {
-        var sizes = lastSizes
-        for (group, indices) in windowGroups.enumerated() {
-            let start = nextGroupResize[group]
-            for offset in 0..<indices.count {
-                let slot = (start + offset) % indices.count
-                let index = indices[slot]
-                guard now - groupSizeWriteTimes[index] >= 1/32.0 else { continue }
-                let frame = transitions[index].frame(at:progress)
-                let size = CGSize(width:frame.width.rounded(),height:frame.height.rounded())
-                guard size != sizes[index] else { continue }
-                sizes[index] = size
-                groupSizeWriteTimes[index] = now
-                nextGroupResize[group] = (slot + 1) % indices.count
-                break
-            }
-        }
-        return sizes
     }
 
     private func checkGroupSizeReadback(at now: CFTimeInterval) -> Bool {
-        guard !pendingGroupSizes.isEmpty else { return false }
-        let pending = pendingGroupSizes.filter { now - groupSizeWriteTimes[$0.key] >= 0.025 }
+        guard !pendingGroupSizes.isEmpty, now-lastGroupProbe >= 0.05 else { return false }
+        let pending = pendingGroupSizes.filter { now-$0.value.time >= 0.025 }
         guard !pending.isEmpty else { return false }
+        lastGroupProbe = now
         for index in pending.keys { pendingGroupSizes.removeValue(forKey:index) }
         let lock = NSLock()
         var rejected: [GroupLayout.Mismatch] = []
         _ = applyFrame { [windows] i in
             guard let request = pending[i], let actual = axSize(windows[i].element),
-                  self.exceeds(actual,request) else { return true }
+                  (self.lastSizes[i].width <= request.size.width && actual.width > request.size.width + 3 ||
+                   self.lastSizes[i].height <= request.size.height && actual.height > request.size.height + 3) else { return true }
             // Check the original size request after the app has had time to apply it.
             lock.lock()
             rejected.append(.init(index:i,actual:CGRect(origin:.zero,size:actual)))

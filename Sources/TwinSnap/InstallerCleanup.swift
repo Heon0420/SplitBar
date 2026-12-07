@@ -31,7 +31,7 @@ final class InstallerCleanup {
         observers.append(center.addObserver(forName:NSWorkspace.didMountNotification,object:nil,queue:.main) { [weak self] notice in
             guard let volume = notice.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL,
                   volume.lastPathComponent.hasPrefix("SplitBar"),
-                  FileManager.default.fileExists(atPath:volume.appendingPathComponent(".splitbar-installer").path) else { return }
+                  Self.installerStamp(in:volume) != nil else { return }
             self?.discover()
         })
         observers.append(center.addObserver(forName:NSWorkspace.didUnmountNotification,object:nil,queue:.main) { [weak self] notice in
@@ -83,8 +83,7 @@ final class InstallerCleanup {
                   let volume = entries.compactMap({ $0["mount-point"] as? String })
                       .map({ URL(fileURLWithPath:$0) }).first(where:{ volume in
                           guard volume.lastPathComponent.hasPrefix("SplitBar") else { return false }
-                          let marker = volume.appendingPathComponent(".splitbar-installer")
-                          guard (try? String(contentsOf:marker,encoding:.utf8)) == stamp else { return false }
+                          guard installerStamp(in:volume) == stamp else { return false }
                           let embedded = volume.appendingPathComponent("SplitBar.app/Contents/MacOS/SplitBar")
                           return FileManager.default.contentsEqual(atPath:embedded.path,andPath:executable.path)
                       }),
@@ -92,6 +91,13 @@ final class InstallerCleanup {
             return Candidate(volume:volume,image:source,identifier:identifier)
         }
         return matches.count == 1 ? matches.first : nil
+    }
+
+    private static func installerStamp(in volume: URL) -> String? {
+        let marker = volume.appendingPathComponent("SplitBar.app/Contents/Resources/InstallerStamp")
+        let legacyMarker = volume.appendingPathComponent(".splitbar-installer")
+        return (try? String(contentsOf:marker,encoding:.utf8))
+            ?? (try? String(contentsOf:legacyMarker,encoding:.utf8))
     }
 
     private static func fileIdentifier(_ url: URL) -> NSObject? {

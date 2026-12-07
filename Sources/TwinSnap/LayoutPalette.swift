@@ -4,7 +4,7 @@ import TwinSnapCore
 struct LayoutPalette: View {
     enum Action {
         case layout(String), span(start: Int, count: Int)
-        case permission, settings, ignore, linked, pause, practice, help, about, quit
+        case permission, settings, ignore, linked, pause, practice, help, about, updates, quit
     }
 
     private enum Category: String, CaseIterable, Identifiable {
@@ -152,6 +152,7 @@ struct LayoutPalette: View {
             }
             Button(L10n.text("연습 창 열기")) { perform(.practice) }
             Button(L10n.text("도움말")) { perform(.help) }
+            Button(L10n.text("지금 업데이트 확인…")) { perform(.updates) }
             Button(L10n.text("SplitBar 정보")) { perform(.about) }
             Divider()
             Button(L10n.text("SplitBar 종료")) { perform(.quit) }

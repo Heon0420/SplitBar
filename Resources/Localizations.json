@@ -1,4 +1,25 @@
 {
+  "업데이트": [
+    "업데이트",
+    "アップデート",
+    "Updates",
+    "更新",
+    "Actualizaciones"
+  ],
+  "자동으로 업데이트 확인": [
+    "자동으로 업데이트 확인",
+    "アップデートを自動的に確認",
+    "Automatically check for updates",
+    "自动检查更新",
+    "Buscar actualizaciones automáticamente"
+  ],
+  "지금 업데이트 확인…": [
+    "지금 업데이트 확인…",
+    "今すぐアップデートを確認…",
+    "Check for Updates…",
+    "立即检查更新…",
+    "Buscar actualizaciones ahora…"
+  ],
   "권한이 허용되었습니다. 창을 선택해 배치해 보세요.": [
     "권한이 허용되었습니다. 창을 선택해 배치해 보세요.",
     "権限が有効になりました。ウインドウを選んで配置できます。",

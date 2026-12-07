@@ -1,4 +1,4 @@
-# SplitBar 1.0
+# SplitBar 1.0.1
 <p align="center">
   <img src="icon2.png" width="128" alt="SplitBar Icon">
 </p>
@@ -35,7 +35,7 @@ https://github.com/user-attachments/assets/969cc0e6-c971-4864-9743-e7e66a41cd2f
 
 ## Installation
 
-1. Open `SplitBar-1.0.dmg` and drag **SplitBar** into **Applications**.
+1. Open `SplitBar-1.0.1.dmg` and drag **SplitBar** into **Applications**.
 2. Launch SplitBar from Applications. Click **Grant Access**, then choose **Open System Settings** in the macOS prompt and enable SplitBar under **Accessibility**. If permission is still missing, reveal the running app in Finder from SplitBar Settings and add that copy to the Accessibility list.
 3. Select one window and press `⌃⌥←`. Select another window and press `⌃⌥→`. Drag the divider between them to resize both windows.
 
@@ -43,7 +43,13 @@ The first launch opens a short tutorial. You can reopen it from **Help** in the 
 
 If Magnet is running, SplitBar pauses to avoid shortcut and drag conflicts. Quit Magnet manually or use the button in SplitBar Settings. If you eject the installer disk while the installed copy of SplitBar is running, SplitBar asks whether to move the DMG to the Trash.
 
-The current DMG is an ad-hoc-signed local test build. Public binary distribution is pending Developer ID signing and Apple notarization.
+The default build uses ad-hoc code signing. The GitHub installer built this way is not notarized by Apple.
+
+## Updates
+
+Install 1.0.1 manually if you are using 1.0. Under **Settings → Sync & About**, you can check for updates now or turn daily checks on or off. When a newer release is available, confirm the download and installation in the update window. Sparkle verifies the signed feed and disk image before installation.
+
+To publish an update, increase both version fields in `Resources/Info.plist` and run `./Scripts/release.sh` on the release Mac. Attach **both** the resulting DMG and `dist/appcast.xml` to the same stable GitHub release using the tag printed by the script. Set it as the latest release. The Sparkle EdDSA private key belongs in the release Mac’s Keychain under account `dev.splitbar.updates`. Keep a secure backup for future releases. It is separate from an Apple Developer ID certificate.
 
 ## Default shortcuts
 
@@ -91,7 +97,7 @@ Choose an iCloud Drive folder under **Settings → Sync & About**. Select the sa
 
 ## Build and test
 
-Building requires Xcode or Command Line Tools with the macOS 26 SDK or later, plus Python 3. There are no external Swift package dependencies.
+Building requires Xcode or Command Line Tools with the macOS 26 SDK or later, plus Python 3. SwiftPM downloads the pinned Sparkle update framework.
 
 ```sh
 ./Scripts/build.sh
@@ -100,7 +106,7 @@ Building requires Xcode or Command Line Tools with the macOS 26 SDK or later, pl
 ```
 
 - `.build/package/SplitBar.app` is the arm64 app used for packaging.
-- `dist/SplitBar-1.0.dmg` is the Finder drag-to-install disk image.
+- `dist/SplitBar-1.0.1.dmg` is the Finder drag-to-install disk image.
 - `Scripts/test.sh` runs the core tests without the full Xcode installation. With Xcode installed, you can also run `swift test`.
 
 ```sh
@@ -112,6 +118,19 @@ open .build/package/SplitBar.app --args --integration-test /tmp/splitbar-integra
 ```
 
 See the [feature list](Docs/FEATURES.md), [test results](Docs/TESTING.md), and [release checklist](Docs/PUBLICATION-REVIEW.md). These documents are in Korean.
+
+## Sign and notarize a release
+
+Install a Developer ID Application certificate and its private key in Keychain. Use `xcrun notarytool store-credentials SplitBarNotary` to save your notarization credentials in Keychain. Use the full Developer ID Application identity name from `security find-identity -v -p codesigning`.
+
+```sh
+export SPLITBAR_DEVELOPER_ID='Developer ID Application: YOUR NAME (TEAM_ID)'
+export SPLITBAR_NOTARY_PROFILE=SplitBarNotary
+./Scripts/build.sh
+./Scripts/package-dmg.sh
+```
+
+The packaging script replaces `dist/SplitBar-1.0.1.dmg` after Apple accepts the signed disk image and it passes ticket and Gatekeeper checks.
 
 ## Bug reports and license
 

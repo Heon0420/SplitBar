@@ -1,8 +1,10 @@
 import AppKit
 import SwiftUI
+import Sparkle
 import TwinSnapCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {
+    private let updates = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
     let manager = WindowManager()
     lazy var hotkeys = Hotkeys()
     var statusItem: NSStatusItem?
@@ -22,6 +24,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         NSApp.setActivationPolicy(.accessory)
         NSApp.applicationIconImage = SplitBarBrand.icon
         _ = Settings.shared
+        if !CommandLine.arguments.contains("--ui-smoke-test") && !CommandLine.arguments.contains("--integration-test") {
+            updates.startUpdater()
+        }
         setupApplicationMenu()
         hotkeys.perform = { [weak self] in self?.manager.execute($0,animate:true) }
         manager.status = {
@@ -192,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         case .practice: openDemo()
         case .help: help()
         case .about: about()
+        case .updates: updates.checkForUpdates(nil)
         case .quit: quit()
         }
     }
@@ -215,7 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         if settingsWindow == nil {
             let window = NSWindow(contentRect:NSRect(x:0,y:0,width:840,height:690),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
             window.title = L10n.text("SplitBar 설정"); window.minSize = NSSize(width:800,height:640); window.isReleasedWhenClosed = false
-            window.contentView = SettingsHostingView(rootView:SettingsView(recorderState: { [weak self] active in self?.recordingShortcut = active; self?.reload() },demo: { [weak self] in self?.openDemo() }))
+            window.contentView = SettingsHostingView(rootView:SettingsView(updater:updates, recorderState: { [weak self] active in self?.recordingShortcut = active; self?.reload() },demo: { [weak self] in self?.openDemo() }))
             window.delegate = self
             window.center(); settingsWindow = window
         }

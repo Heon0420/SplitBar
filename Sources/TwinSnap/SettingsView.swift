@@ -1,6 +1,7 @@
 import AppKit
 import Carbon
 import SwiftUI
+import Sparkle
 import ServiceManagement
 import TwinSnapCore
 
@@ -17,6 +18,9 @@ struct SettingsView: View {
     @ViewState private var customEditor: CustomLayout?
     @ViewState private var trusted = Accessibility.trusted
     @ViewState private var loginEnabled = SMAppService.mainApp.status == .enabled
+    @ViewState private var autoChecks = false
+    @ViewState private var canCheck = false
+    let updater: SPUStandardUpdaterController
     let recorderState: (Bool) -> Void
     let demo: () -> Void
     func b<T>(_ key: WritableKeyPath<Preferences,T>) -> Binding<T> {
@@ -317,6 +321,16 @@ struct SettingsView: View {
     }
     var sync: some View {
         Form {
+            Section(L10n.text("업데이트")) {
+                Toggle(L10n.text("자동으로 업데이트 확인"), isOn: Binding(
+                    get: { autoChecks },
+                    set: { updater.updater.automaticallyChecksForUpdates = $0 }
+                ))
+                .onReceive(updater.updater.publisher(for: \.automaticallyChecksForUpdates)) { autoChecks = $0 }
+                Button(L10n.text("지금 업데이트 확인…")) { updater.checkForUpdates(nil) }
+                    .disabled(!canCheck)
+                    .onReceive(updater.updater.publisher(for: \.canCheckForUpdates)) { canCheck = $0 }
+            }
             Section(L10n.text("설정 파일 동기화")) {
                 Text(L10n.text("iCloud Drive의 폴더를 선택하면 macOS가 설정 파일을 다른 Mac에도 동기화합니다. 다른 Mac의 SplitBar에서도 같은 폴더를 선택하세요. 마지막으로 저장된 파일을 사용합니다."))
                 Text(settings.syncFolder?.path ?? L10n.text("동기화 사용 안 함")).font(.caption).textSelection(.enabled)
