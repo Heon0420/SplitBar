@@ -2,9 +2,31 @@
 <p align="center">
   <img src="icon2.png" width="128" alt="SplitBar Icon">
 </p>
-SplitBar is a native window manager for **Apple Silicon Macs running macOS 13 or later**. Drag the divider between two adjacent windows to resize them together. SplitBar detects both windows it arranged and windows you positioned yourself.
 
-Built with Swift, AppKit, SwiftUI, and the macOS Accessibility API. The app supports English, Korean, Japanese, Simplified Chinese, and Spanish. Change the language in **Settings → General → Language**.
+<h1 align="center">SplitBar</h1>
+
+<p align="center">
+  <strong>One handle for two windows.</strong>
+</p>
+
+<p align="center">
+ Sometimes, you just need two windows side by side.
+
+Resizing each window individually can be tedious. SplitBar lets you resize two adjacent windows together by dragging a single divider.
+
+One handle. Two windows. Effortless resizing.
+
+### Features
+
+- Simple and intuitive interface
+- Simultaneous window resizing
+- Automatic detection of adjacent windows
+- Native macOS integration
+
+### Platform
+
+- macOS 13 or later
+- Apple Silicon
 ## Demo
 
 
