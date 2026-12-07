@@ -16,6 +16,14 @@ Resizing each window individually can be tedious. SplitBar lets you resize two a
 
 One handle. Two windows. Effortless resizing.
 
+### What's new in 1.0.1
+
+- **In-app updates.** SplitBar checks for new versions daily by default. You can also check manually from the menu bar or **Settings → Sync & About** and install updates without leaving the app.
+- **Smoother window layouts.** Windows resize more smoothly when SplitBar arranges several windows at once.
+- **Cleaner installer.** The disk image keeps the drag-to-install instructions clear when Finder shows hidden files.
+
+[Download SplitBar 1.0.1](https://github.com/Heon0420/SplitBar/releases/tag/v1.0.1)
+
 ### Features
 
 - Simple and intuitive interface
