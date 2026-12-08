@@ -39,9 +39,7 @@ One handle. Two windows. Effortless resizing.
 ## Demo
 
 
-
-https://github.com/user-attachments/assets/1acf4752-7093-4abe-884c-cd953e5697d8
-
+https://github.com/user-attachments/assets/c9fc691b-c5de-4952-86e4-7cff617de28b
 
 
 ## Installation
