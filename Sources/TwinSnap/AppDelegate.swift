@@ -3,6 +3,17 @@ import SwiftUI
 import Sparkle
 import TwinSnapCore
 
+final class SplitBarSettingsWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command,.option,.control,.shift])
+        if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "w" || (event.keyCode == 13 && event.charactersIgnoringModifiers?.first?.isASCII == false) {
+            performClose(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with:event)
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {
     private let updates = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
     let manager = WindowManager()
@@ -11,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var palette: NSPopover?
     private var paletteClickMonitors: [Any] = []
     private var menuLanguage: AppLanguage?
+    private var shortcutsActive = false
     var settingsWindow: NSWindow?
     private var tutorialWindow: NSWindow?
     private var aboutWindow: NSWindow?
@@ -37,7 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         manager.start(); checkMagnet(); reload()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,object:nil,queue:.main) { [weak self] n in
             if let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, app.processIdentifier != getpid() { self?.lastExternalApp = app }
-            self?.reload()
+            // Keep registered shortcuts available across ordinary app switches.
+            guard let self else { return }
+            if self.shouldEnableShortcuts != self.shortcutsActive { self.refreshHotkeys() }
         }
         lastExternalApp = NSWorkspace.shared.frontmostApplication
         installerCleanup = InstallerCleanup()
@@ -76,7 +90,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         menuLanguage = L10n.language
         let menu = NSMenu(); let app = NSMenuItem(); let submenu = NSMenu()
         let settings = NSMenuItem(title:L10n.text("SplitBar 설정…"),action:#selector(showSettings),keyEquivalent:","); settings.target = self
-        submenu.addItem(settings); submenu.addItem(.separator())
+        submenu.addItem(settings)
+        submenu.addItem(withTitle:L10n.text("창 닫기"),action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
+        submenu.addItem(.separator())
         submenu.addItem(withTitle:L10n.text("SplitBar 종료"),action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         app.submenu = submenu; menu.addItem(app)
         let edit = NSMenuItem(); let edits = NSMenu(title:L10n.text("편집"))
@@ -94,19 +110,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             manager.cancelDrag(); manager.green.hide(); reload()
         }
     }
+    private var shouldEnableShortcuts: Bool {
+        let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+        return Accessibility.trusted && !manager.paused && !recordingShortcut && !Settings.shared.values.ignoredApps.contains(bundle)
+    }
+    private func refreshHotkeys() {
+        shortcutsActive = shouldEnableShortcuts
+        if shortcutsActive { hotkeys.reload() } else { hotkeys.clear() }
+    }
     func reload() {
+        manager.trimUndoHistory()
         if menuLanguage != L10n.language {
             setupApplicationMenu()
             settingsWindow?.title = L10n.text("SplitBar 설정")
             closePalette()
             manager.stopOperations()
         }
-        let ignored = Settings.shared.values.ignoredApps.contains(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
-        if Accessibility.trusted && !manager.paused && !recordingShortcut && !ignored {
-            hotkeys.reload()
-        } else {
-            hotkeys.clear()
-        }
+        refreshHotkeys()
         if Settings.shared.values.showMenuIcon {
             if statusItem == nil {
                 let item = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
@@ -134,7 +154,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let popover = NSPopover()
         let preview = LayoutPalette(preferences:preferences,trusted:Accessibility.trusted,paused:manager.paused,
                                     appName:app?.localizedName,
-                                    appIgnored:id.map { preferences.ignoredApps.contains($0) } ?? false) { [weak self] action in
+                                    appIgnored:id.map { preferences.ignoredApps.contains($0) } ?? false,
+                                    canUndo:manager.canUndo,canExpand:manager.hasExpansion == false && manager.expansionAction(for:window) != nil,
+                                    canRestoreExpansion:manager.hasExpansion,
+                                    canCheckUpdates:updates.updater.canCheckForUpdates) { [weak self] action in
             guard let self else { return }
             self.closePalette()
             self.performPaletteAction(action,window:window,applicationID:id)
@@ -198,6 +221,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         case .help: help()
         case .about: about()
         case .updates: updates.checkForUpdates(nil)
+        case .undo: manager.execute(WindowManager.undoCommand)
+        case .expand: manager.expansionAction(for:window)?()
+        case .restoreExpansion: manager.restoreExpansion()
         case .quit: quit()
         }
     }
@@ -219,7 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     @objc func showSettings() {
         if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
         if settingsWindow == nil {
-            let window = NSWindow(contentRect:NSRect(x:0,y:0,width:840,height:690),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
+            let window = SplitBarSettingsWindow(contentRect:NSRect(x:0,y:0,width:840,height:690),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
             window.title = L10n.text("SplitBar 설정"); window.minSize = NSSize(width:800,height:640); window.isReleasedWhenClosed = false
             window.contentView = SettingsHostingView(rootView:SettingsView(updater:updates, recorderState: { [weak self] active in self?.recordingShortcut = active; self?.reload() },demo: { [weak self] in self?.openDemo() }))
             window.delegate = self

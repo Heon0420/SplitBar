@@ -1,23 +1,44 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>dev.splitbar.app</string>
-<key>CFBundleName</key><string>SplitBar</string>
-<key>CFBundleDisplayName</key><string>SplitBar</string>
-<key>CFBundleExecutable</key><string>SplitBar</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.0.1</string>
-<key>CFBundleVersion</key><string>30</string>
-<key>CFBundleIconFile</key><string>AppIcon</string>
-<key>LSMinimumSystemVersion</key><string>13.0</string>
-<key>LSUIElement</key><true/>
-<key>NSHighResolutionCapable</key><true/>
-<key>NSPrincipalClass</key><string>NSApplication</string>
-<key>NSHumanReadableCopyright</key><string>SplitBar — Independent window manager, 2026.</string>
-<key>SUFeedURL</key><string>https://github.com/Heon0420/SplitBar/releases/latest/download/appcast.xml</string>
-<key>SUPublicEDKey</key><string>8GYDw+CkaLg81KGPQuOWPt/VHYK/sirdKDVAOLWb+Q4=</string>
-<key>SUEnableAutomaticChecks</key><true/>
-<key>SUScheduledCheckInterval</key><integer>86400</integer>
-<key>SUVerifyUpdateBeforeExtraction</key><true/>
-<key>SURequireSignedFeed</key><true/>
-</dict></plist>
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>SplitBar</string>
+	<key>CFBundleExecutable</key>
+	<string>SplitBar</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>dev.splitbar.app</string>
+	<key>CFBundleName</key>
+	<string>SplitBar</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.1.1</string>
+	<key>CFBundleVersion</key>
+	<string>46</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>SplitBar — Independent window manager, 2026.</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/Heon0420/SplitBar/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>8GYDw+CkaLg81KGPQuOWPt/VHYK/sirdKDVAOLWb+Q4=</string>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+</dict>
+</plist>

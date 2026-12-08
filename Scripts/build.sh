@@ -3,7 +3,26 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 configuration="${1:-release}"
 signing_identity="${SPLITBAR_DEVELOPER_ID:-}"
+local_cert="${SPLITBAR_SIGNING_CERT_SHA1:-}"
+local_keychain="${SPLITBAR_SIGNING_KEYCHAIN:-}"
+local_signing_config="$HOME/Library/Application Support/SplitBar Signing/identity.sha1"
+if [[ -z "$signing_identity" && -z "$local_cert" && -r "$local_signing_config" ]]; then
+  read -r local_cert < "$local_signing_config"
+  if [[ -z "$local_keychain" ]]; then
+    local_keychain="$(security login-keychain | sed 's/^[[:space:]]*"\(.*\)"$/\1/')"
+  fi
+fi
 signing_args=(--sign -)
+if [[ -n "$local_cert" ]]; then
+  if [[ -n "$signing_identity" || ! "$local_cert" =~ ^[0-9a-fA-F]{40}$ ]]; then
+    echo 'Select one signing identity. SPLITBAR_SIGNING_CERT_SHA1 must be a certificate fingerprint.' >&2
+    exit 1
+  fi
+  signing_args=(--sign "$local_cert")
+  if [[ -n "$local_keychain" ]]; then
+    signing_args+=(--keychain "$local_keychain")
+  fi
+fi
 if [[ -n "$signing_identity" ]]; then
   if [[ "$signing_identity" != "Developer ID Application: "* ]] ||
      ! security find-identity -v -p codesigning | grep -F "\"$signing_identity\"" >/dev/null; then
@@ -62,7 +81,17 @@ cp Resources/Info.plist "$helper/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Set :LSUIElement false' "$helper/Contents/Info.plist"
 xattr -dr com.apple.FinderInfo "$app" 2>/dev/null || true
 xattr -dr com.apple.ResourceFork "$app" 2>/dev/null || true
-codesign --force "${signing_args[@]}" "$helper"
-codesign --force "${signing_args[@]}" "$app"
+sign_bundle() {
+  local bundle="$1" identifier="$2"
+  if [[ -n "$local_cert" ]]; then
+    local requirement="identifier \"$identifier\" and certificate leaf = H\"$local_cert\""
+    codesign --force "${signing_args[@]}" -r="designated => $requirement" "$bundle"
+    codesign --verify -R="$requirement" "$bundle"
+  else
+    codesign --force "${signing_args[@]}" "$bundle"
+  fi
+}
+sign_bundle "$helper" dev.splitbar.practice
+sign_bundle "$app" "$bundle_id"
 codesign --verify --deep --strict --verbose=2 "$app"
 printf '\nBuilt: %s/%s\n' "$PWD" "$app"

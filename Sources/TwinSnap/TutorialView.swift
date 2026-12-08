@@ -31,8 +31,8 @@ struct TutorialView: View {
                         Button(L10n.text("권한 설정"),action:openPermissions)
                     }
                 }
-                step("rectangle.split.2x2", L10n.text("창 나누기"),
-                     L10n.text("메뉴 막대의 SplitBar 아이콘을 눌러 2·3·4분할을 선택하세요.")) {
+                step("rectangle.split.3x1", L10n.text("창 나누기"),
+                     L10n.text("메뉴 막대의 SplitBar 아이콘을 눌러 2·3분할을 선택하세요.")) {
                     if !groupShortcuts.isEmpty {
                         Text(groupShortcuts).font(.caption.monospaced()).foregroundStyle(.secondary)
                     }

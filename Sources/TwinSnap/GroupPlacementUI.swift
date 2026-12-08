@@ -22,10 +22,10 @@ final class GroupPlacementUI: NSObject, NSWindowDelegate {
     private var dismissal: DispatchWorkItem?
     private(set) var choosing: GroupLayout?
 
-    func choose(_ layout: GroupLayout, options: [GroupWindowOption], on display: Display, apply: @escaping ([UUID]) -> Void) {
+    func choose(_ layout: GroupLayout, options: [GroupWindowOption], on display: Display, message: String? = nil, apply: @escaping ([UUID]) -> Void) {
         dismiss(animated:false)
         let bounds = Geometry.flip(display.visible, primaryHeight:Display.primaryHeight)
-        let headerAndFooter: CGFloat = layout == .equalQuadrants ? 270 : 207
+        let headerAndFooter: CGFloat = layout == .tiledThirds ? 270 : 207
         let desiredHeight = headerAndFooter + CGFloat(min(options.count,8))*43
         let size = CGSize(width:min(500,bounds.width-24), height:min(548,desiredHeight,bounds.height-24))
         let frame = CGRect(x:bounds.midX-size.width/2,y:bounds.midY-size.height/2,width:size.width,height:size.height)
@@ -33,7 +33,8 @@ final class GroupPlacementUI: NSObject, NSWindowDelegate {
                                         backing:.buffered,defer:false)
         panel.onCancel = { [weak self] in self?.dismiss() }
         let content = GroupPicker(layout:layout,options:options,accent:Color(nsColor:Settings.shared.color),
-                                  autoApply:Settings.shared.values.groupAutoApplyEnabled,
+                                  autoApply:message == nil && Settings.shared.values.groupAutoApplyEnabled,
+                                  message:message,
                                   cancel:{ [weak self] in self?.dismiss() },
                                   apply:{ [weak self] ids in self?.dismiss(); apply(ids) })
         self.panel = panel
@@ -44,13 +45,15 @@ final class GroupPlacementUI: NSObject, NSWindowDelegate {
         reveal(panel)
     }
 
-    func notice(_ message: String, detail: String? = nil, on display: Display) {
+    func notice(_ message: String, detail: String? = nil, on display: Display, avoiding junctions: [CGRect] = []) {
         dismiss(animated:false)
-        let bounds = Geometry.flip(display.frame, primaryHeight:Display.primaryHeight)
+        let bounds = Geometry.flip(display.visible, primaryHeight:Display.primaryHeight)
         let width = min(detail == nil ? 510 : 560,bounds.width-24)
         let hostingView = NSHostingView(rootView:GroupNotice(message:message,detail:detail).frame(width:width))
         let height = hostingView.fittingSize.height
-        let frame = CGRect(x:bounds.midX-width/2,y:bounds.midY-height/2,width:width,height:height)
+        let top = CGRect(x:bounds.midX-width/2,y:max(bounds.minY,bounds.maxY-height-20),width:width,height:height)
+        let bottom = CGRect(x:top.minX,y:min(top.minY,bounds.minY+20),width:width,height:height)
+        let frame = junctions.contains(where:{ top.insetBy(dx:-12,dy:-12).intersects($0) }) ? bottom : top
         let panel = PassivePanel(rect:frame)
         panel.ignoresMouseEvents = true
         panel.hasShadow = false
@@ -158,41 +161,49 @@ private struct GroupPicker: View {
     let options: [GroupWindowOption]
     let accent: Color
     let autoApply: Bool
+    let message: String?
     let cancel: () -> Void
     let apply: ([UUID]) -> Void
     @ViewState private var selection: GroupSelection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(layout: GroupLayout, options: [GroupWindowOption], accent: Color, autoApply: Bool,
+    init(layout: GroupLayout, options: [GroupWindowOption], accent: Color, autoApply: Bool, message: String?,
          cancel: @escaping () -> Void, apply: @escaping ([UUID]) -> Void) {
         self.layout = layout
         self.options = options
         self.accent = accent
         self.autoApply = autoApply
+        self.message = message
         self.cancel = cancel
         self.apply = apply
         _selection = ViewState(initialValue:GroupSelection(layout:layout))
     }
 
     var body: some View {
-        let columns = layout == .equalQuadrants ? 2 : layout.windowCount
+        let columns = layout.windowCount
         VStack(alignment:.leading,spacing:14) {
             HStack(spacing:12) {
-                Image(systemName:layout == .equalQuadrants ? "rectangle.split.2x2" :
-                      layout == .equalThirds ? "rectangle.split.3x1" : "rectangle.split.2x1")
+                Image(systemName:layout == .equalHalves ? "rectangle.split.2x1" : "rectangle.split.3x1")
                     .font(.title3.weight(.semibold)).foregroundStyle(accent)
                     .frame(width:42,height:42)
                     .background(accent.opacity(0.13),in:RoundedRectangle(cornerRadius:12))
                 VStack(alignment:.leading,spacing:3) {
                     Text(layout.title).font(.title3.weight(.semibold))
-                    Text(autoApply ? L10n.text("마지막 창을 선택하면 바로 배치됩니다.") : L10n.text("칸을 선택하고 그 위치에 놓을 창을 지정하세요."))
+                    Text(message ?? (autoApply ? L10n.text("마지막 창을 선택하면 바로 배치됩니다.") : L10n.text("칸을 선택하고 그 위치에 놓을 창을 지정하세요.")))
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }
+            if layout == .tiledThirds {
+                HStack(spacing:8) {
+                    slot(0)
+                    VStack(spacing:8) { slot(1); slot(2) }
+                }.frame(height:118)
+            } else {
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:columns),spacing:8) {
                 ForEach(selection.slots.indices,id:\.self) { index in
                     slot(index)
                 }
+            }
             }
             Divider()
             ScrollView {
@@ -239,7 +250,7 @@ private struct GroupPicker: View {
                 .font(.callout.weight(.medium)).lineLimit(1)
             }
             .padding(.horizontal,6)
-            .frame(maxWidth:.infinity,minHeight:55)
+            .frame(maxWidth:.infinity,minHeight:55,maxHeight:layout == .tiledThirds ? .infinity : nil)
             .background(accent.opacity(isActive ? 0.16 : 0.05),in:RoundedRectangle(cornerRadius:10))
             .overlay(RoundedRectangle(cornerRadius:10).strokeBorder(
                 isActive ? accent.opacity(0.85) : Color.primary.opacity(0.10),lineWidth:1))

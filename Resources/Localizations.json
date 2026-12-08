@@ -1,4 +1,108 @@
 {
+  "나란히 배치할 수 없어 창 3개를 T자로 배치했습니다.": ["나란히 배치할 수 없어 창 3개를 T자로 배치했습니다.", "横並びにできなかったため、3つのウインドウをT字に配置しました。", "The windows couldn’t fit side by side, so SplitBar arranged all three in a T shape.", "无法并排放下三个窗口，已改为 T 形排列。", "Las ventanas no cabían en fila y se colocaron las tres en forma de T."],
+  "T자로 배치할 수 없어 창 3개를 나란히 배치했습니다.": ["T자로 배치할 수 없어 창 3개를 나란히 배치했습니다.", "T字に配置できなかったため、3つのウインドウを横並びにしました。", "The T-shaped layout didn’t fit, so SplitBar arranged all three windows side by side.", "无法采用 T 形排列，已将三个窗口改为并排放置。", "La disposición en T no cabía y se colocaron las tres ventanas en fila."],
+  "현재 배치나 앱의 창 크기 제한 때문에 위치를 교환할 수 없습니다.": ["현재 배치나 앱의 창 크기 제한 때문에 위치를 교환할 수 없습니다.", "現在の配置またはアプリのサイズ制限により、ウインドウを入れ替えられません。", "The current layout or an app’s size limits prevent these windows from swapping positions.", "当前布局或应用的窗口尺寸限制导致无法交换窗口位置。", "La disposición actual o los límites de tamaño de la aplicación impiden intercambiar las ventanas."],
+  "T자 3분할": ["T자 3분할","T字3分割","T-shaped split","T形三分屏","División en T"],
+  "왼쪽 큰 창": ["왼쪽 큰 창","左の大きいウインドウ","Large left window","左侧大窗口","Ventana grande izquierda"],
+  "창 닫기": ["창 닫기", "ウインドウを閉じる", "Close Window", "关闭窗口", "Cerrar ventana"],
+  "선택한 창 임시 확장": [
+    "선택한 창 임시 확장",
+    "選択したウインドウを一時拡大",
+    "Temporarily Expand Selected Window",
+    "临时展开所选窗口",
+    "Ampliar temporalmente la ventana seleccionada"
+  ],
+  "분할 비율": [
+    "분할 비율",
+    "分割比率",
+    "Split Ratio",
+    "分屏比例",
+    "Proporción de división"
+  ],
+  "분할 방향 전환": [
+    "분할 방향 전환",
+    "分割方向を切り替える",
+    "Switch Split Direction",
+    "切换分屏方向",
+    "Cambiar orientación de la división"
+  ],
+  "왼쪽 창 확장": [
+    "왼쪽 창 확장",
+    "左のウインドウを拡大",
+    "Expand Left Window",
+    "展开左侧窗口",
+    "Ampliar ventana izquierda"
+  ],
+  "오른쪽 창 확장": [
+    "오른쪽 창 확장",
+    "右のウインドウを拡大",
+    "Expand Right Window",
+    "展开右侧窗口",
+    "Ampliar ventana derecha"
+  ],
+  "위쪽 창 확장": [
+    "위쪽 창 확장",
+    "上のウインドウを拡大",
+    "Expand Top Window",
+    "展开上方窗口",
+    "Ampliar ventana superior"
+  ],
+  "아래쪽 창 확장": [
+    "아래쪽 창 확장",
+    "下のウインドウを拡大",
+    "Expand Bottom Window",
+    "展开下方窗口",
+    "Ampliar ventana inferior"
+  ],
+  "임시 확장 복원": [
+    "임시 확장 복원",
+    "一時拡大を元に戻す",
+    "Restore Temporarily Expanded Window",
+    "还原临时展开",
+    "Restaurar ventana ampliada"
+  ],
+  "이전 배치 복원": [
+    "이전 배치 복원",
+    "前の配置に戻す",
+    "Undo Window Layout",
+    "撤销窗口布局",
+    "Deshacer disposición de ventanas"
+  ],
+  "드래그 중 분할 비율 표시": [
+    "드래그 중 분할 비율 표시",
+    "ドラッグ中に分割比率を表示",
+    "Show Split Ratios While Dragging",
+    "拖动时显示分屏比例",
+    "Mostrar proporciones al arrastrar"
+  ],
+  "여러 창 연동 조절": [
+    "여러 창 연동 조절",
+    "複数ウインドウのサイズを連動",
+    "Resize Multiple Windows Together",
+    "联动调整多个窗口",
+    "Redimensionar varias ventanas a la vez"
+  ],
+  "분할 교차점 표시": [
+    "분할 교차점 표시",
+    "分割の交点を表示",
+    "Show Divider Intersections",
+    "显示分隔线交点",
+    "Mostrar cruces de divisores"
+  ],
+  "저장할 배치 이력": [
+    "저장할 배치 이력",
+    "保存する配置履歴の件数",
+    "Window Layout History Limit",
+    "窗口布局历史记录数量",
+    "Límite del historial de disposiciones"
+  ],
+  "⌘Z 및 ⇧⌘Z는 다른 앱의 실행 취소와 다시 실행에 사용됩니다.": [
+    "⌘Z 및 ⇧⌘Z는 다른 앱의 실행 취소와 다시 실행에 사용됩니다.",
+    "⌘Z と ⇧⌘Z はほかのアプリの取り消しとやり直しに使用されます。",
+    "⌘Z and ⇧⌘Z are reserved for Undo and Redo in other apps.",
+    "⌘Z 和 ⇧⌘Z 保留用于其他应用的撤销和重做。",
+    "⌘Z y ⇧⌘Z se reservan para deshacer y rehacer en otras apps."
+  ],
   "업데이트": [
     "업데이트",
     "アップデート",
@@ -125,12 +229,12 @@
     "关闭练习窗口",
     "Cerrar ventanas de práctica"
   ],
-  "두 창, 하나의 경계.\n\n가운데 파란 손잡이를\n좌우로 움직여 보세요.\n\nOption: 10% 단위 조절": [
-    "두 창, 하나의 경계.\n\n가운데 파란 손잡이를\n좌우로 움직여 보세요.\n\nOption: 10% 단위 조절",
-    "2つのウインドウ、1つの境界。\n\n青いハンドルを左右にドラッグします。\n\nOption：10% 刻み",
-    "Two windows, one divider.\n\nDrag the blue handle left or right.\n\nOption: 10% steps",
-    "两个窗口，一条分隔线。\n\n左右拖动蓝色手柄。\n\nOption：每次调整 10%",
-    "Dos ventanas, un separador.\n\nArrastra el tirador azul a izquierda o derecha.\n\nOpción: pasos del 10 %"
+  "두 창, 하나의 경계.\n\n가운데 파란 손잡이를\n좌우로 움직여 보세요.\n\nOption: 비율 스냅 일시 해제": [
+    "두 창, 하나의 경계.\n\n가운데 파란 손잡이를\n좌우로 움직여 보세요.\n\nOption: 비율 스냅 일시 해제",
+    "2つのウインドウ、1つの境界。\n\n青いハンドルを左右にドラッグします。\n\n⌥キー：比率スナップを一時解除",
+    "Two windows, one divider.\n\nDrag the blue handle left or right.\n\nOption: temporarily disable ratio snapping",
+    "两个窗口，一条分隔线。\n\n左右拖动蓝色手柄。\n\nOption：暂时关闭比例吸附",
+    "Dos ventanas, un separador.\n\nArrastra el tirador azul a izquierda o derecha.\n\nOption: desactivar el ajuste de proporción temporalmente"
   ],
   "함께 늘어나고, 함께 줄어듭니다.\n\n이 창의 최소 너비는 420pt입니다.\n경계가 최소 크기에서 멈추는지 확인하세요.\n\n실제 작업 창에는 영향을 주지 않는 연습 공간입니다.": [
     "함께 늘어나고, 함께 줄어듭니다.\n\n이 창의 최소 너비는 420pt입니다.\n경계가 최소 크기에서 멈추는지 확인하세요.\n\n실제 작업 창에는 영향을 주지 않는 연습 공간입니다.",
@@ -1056,12 +1160,12 @@
     "使用指南",
     "Guía rápida"
   ],
-  "1. 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 SplitBar 허용\n2. 단축키나 메뉴로 창을 좌우 또는 상하로 배치\n3. 세로 손잡이는 좌우로, 가로 손잡이는 상하로 드래그. Option을 누르면 10% 단위로 조절\n4. 손잡이를 클릭한 뒤 위에 나타나는 화살표 버튼으로 두 창의 자리 바꾸기": [
-    "1. 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 SplitBar 허용\n2. 단축키나 메뉴로 창을 좌우 또는 상하로 배치\n3. 세로 손잡이는 좌우로, 가로 손잡이는 상하로 드래그. Option을 누르면 10% 단위로 조절\n4. 손잡이를 클릭한 뒤 위에 나타나는 화살표 버튼으로 두 창의 자리 바꾸기",
-    "1. システム設定のアクセシビリティで SplitBar を許可します。\n2. メニューまたはショートカットでウインドウを並べます。\n3. 境界をドラッグします。Option を押すと10%刻みになります。\n4. ハンドルをクリックし、矢印で2つのウインドウを入れ替えます。",
-    "1. Allow SplitBar in System Settings → Accessibility.\n2. Arrange windows with the palette or shortcuts.\n3. Drag the handle. Hold Option for 10% steps.\n4. Click the handle, then the arrows to swap the windows.",
-    "1. 在系统设置的辅助功能中允许 SplitBar。\n2. 使用面板或快捷键排列窗口。\n3. 拖动分隔手柄，按住 Option 可每次调整 10%。\n4. 点按手柄，再点按箭头交换窗口。",
-    "1. Autoriza SplitBar en Ajustes del Sistema → Accesibilidad.\n2. Organiza las ventanas con el panel o los atajos.\n3. Arrastra el tirador. Mantén pulsada Opción para usar pasos del 10 %.\n4. Haz clic en el tirador y luego en las flechas para intercambiar las ventanas."
+  "1. 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 SplitBar 허용\n2. 단축키나 메뉴로 창을 좌우 또는 상하로 배치\n3. 세로 손잡이는 좌우로, 가로 손잡이는 상하로 드래그. Option을 누르면 비율 스냅을 일시 해제\n4. 손잡이를 클릭한 뒤 위에 나타나는 화살표 버튼으로 두 창의 자리 바꾸기": [
+    "1. 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 SplitBar 허용\n2. 단축키나 메뉴로 창을 좌우 또는 상하로 배치\n3. 세로 손잡이는 좌우로, 가로 손잡이는 상하로 드래그. Option을 누르면 비율 스냅을 일시 해제\n4. 손잡이를 클릭한 뒤 위에 나타나는 화살표 버튼으로 두 창의 자리 바꾸기",
+    "1. システム設定のアクセシビリティで SplitBar を許可します。\n2. メニューまたはショートカットでウインドウを並べます。\n3. 境界をドラッグします。Option を押している間は比率スナップを無効にします。\n4. ハンドルをクリックし、矢印で2つのウインドウを入れ替えます。",
+    "1. Allow SplitBar in System Settings → Accessibility.\n2. Arrange windows with the palette or shortcuts.\n3. Drag the handle. Hold Option to temporarily disable ratio snapping.\n4. Click the handle, then the arrows to swap the windows.",
+    "1. 在系统设置的辅助功能中允许 SplitBar。\n2. 使用面板或快捷键排列窗口。\n3. 拖动分隔手柄，按住 Option 可暂时关闭比例吸附。\n4. 点按手柄，再点按箭头交换窗口。",
+    "1. Autoriza SplitBar en Ajustes del Sistema → Accesibilidad.\n2. Organiza las ventanas con el panel o los atajos.\n3. Arrastra el tirador. Mantén pulsada Opción para desactivar temporalmente el ajuste de proporción.\n4. Haz clic en el tirador y luego en las flechas para intercambiar las ventanas."
   ],
   "손쉬운 사용 설정 열기": [
     "손쉬운 사용 설정 열기",
@@ -1427,13 +1531,6 @@
     "等分排列三个窗口",
     "Dividir tres ventanas por igual"
   ],
-  "창 4개 균등 배치": [
-    "창 4개 균등 배치",
-    "ウインドウ4つを均等配置",
-    "Split four windows evenly",
-    "等分排列四个窗口",
-    "Dividir cuatro ventanas por igual"
-  ],
   "가운데": [
     "가운데",
     "中央",
@@ -1728,12 +1825,12 @@
     "分屏排列窗口",
     "Dividir ventanas"
   ],
-  "메뉴 막대의 SplitBar 아이콘을 눌러 2·3·4분할을 선택하세요.": [
-    "메뉴 막대의 SplitBar 아이콘을 눌러 2·3·4분할을 선택하세요.",
-    "メニューバーの SplitBar アイコンをクリックし、2・3・4分割を選びます。",
-    "Click the SplitBar icon in the menu bar and choose a 2-, 3-, or 4-way split.",
-    "点击菜单栏中的 SplitBar 图标，选择二、三或四分屏。",
-    "Pulsa el icono de SplitBar en la barra de menús y elige dividir en dos, tres o cuatro."
+  "메뉴 막대의 SplitBar 아이콘을 눌러 2·3분할을 선택하세요.": [
+    "메뉴 막대의 SplitBar 아이콘을 눌러 2·3분할을 선택하세요.",
+    "メニューバーの SplitBar アイコンをクリックし、2・3分割を選びます。",
+    "Click the SplitBar icon in the menu bar and choose a 2- or 3-way split.",
+    "点击菜单栏中的 SplitBar 图标，选择二或三分屏。",
+    "Pulsa el icono de SplitBar en la barra de menús y elige dividir en dos o tres."
   ],
   "나란한 창 조절하기": [
     "나란한 창 조절하기",

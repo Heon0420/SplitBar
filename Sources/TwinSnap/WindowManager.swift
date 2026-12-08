@@ -10,16 +10,20 @@ final class WindowManager {
     var pairs: [String: WindowPair] = [:]
     var timer: Timer?
     var monitors: [Any] = []
+    private let minimizeObserver = DividerMinimizeObserver()
+    private var minimizing: [UUID:TimeInterval] = [:]
     var status: ((String) -> Void)?
     var paused = false {
         didSet { if paused { stopOperations() } else { refreshPairs() } }
     }
-    private var groupMotion: WindowMotion?
+    private var layoutMotion: WindowMotion?
+    private var undoInterruption: (() -> Void)?
     private var groupRetry: DispatchWorkItem?
-    private var isAnimatingLayout: Bool { groupMotion != nil || pairs.values.contains(where: \.isAnimatingPair) }
+    private var isAnimatingLayout: Bool { layoutMotion != nil || pairs.values.contains(where: \.isAnimatingPair) }
     private struct Placement {
         let motion: WindowMotion
         let command: String
+        let snapshot: WindowPlacementSnapshot
     }
     private var placements: [UUID: Placement] = [:]
     private var dragWindow: ManagedWindow?
@@ -41,6 +45,120 @@ final class WindowManager {
     private var greenNeedsHitTest = true
     private var lastGreenHitTest = -Double.infinity
     private var cachedFocused: ManagedWindow?
+    static let undoCommand = "undoPlacement"
+    private struct Expansion {
+        let key: String
+        let axis: PairAxis
+        let snapshots: [WindowPlacementSnapshot]
+        let expanded: ManagedWindow
+        let target: CGRect
+    }
+    private struct UndoEntry {
+        let snapshots: [WindowPlacementSnapshot]
+        let expansion: Expansion?
+    }
+    private var expansion: Expansion? {
+        didSet { expansionInvalidSince = nil }
+    }
+    private var expansionInvalidSince: TimeInterval?
+    private var undoHistory: [UndoEntry] = []
+    var canUndo: Bool { !paused && !undoHistory.isEmpty && !isAnimatingLayout && placements.isEmpty && !pairs.values.contains(where: \.dragging) }
+
+    private func recordUndo(_ snapshots: [WindowPlacementSnapshot]) {
+        guard !snapshots.isEmpty else { return }
+        undoHistory.append(UndoEntry(snapshots:snapshots,expansion:expansion))
+        trimUndoHistory()
+    }
+
+    func trimUndoHistory() {
+        let excess = undoHistory.count-Settings.shared.values.undoHistoryLimit
+        if excess > 0 { undoHistory.removeFirst(excess) }
+    }
+
+    private func undoPlacement() {
+        guard canUndo else { return }
+        let displays = Display.all
+        let onscreen = VisibleWindow.list()
+        while let entry = undoHistory.popLast() {
+            let snapshots = entry.snapshots.filter { snapshot in
+                let window = snapshot.window
+                if window.isMinimized { return true }
+                guard window.isUsable, let frame = window.frame else { return false }
+                return onscreen.contains {
+                    $0.pid == window.pid && $0.layer == 0 &&
+                        ($0.id == window.windowServerID || Geometry.approximately($0.rect,frame,tolerance:5))
+                }
+            }
+            var previous: [WindowPlacementSnapshot] = []
+            var targets: [CGRect] = []
+            for snapshot in snapshots {
+                let window = snapshot.window
+                let minimized = window.isMinimized
+                guard let frame = window.frame ?? (minimized ? snapshot.frame : nil),
+                      let display = displays.first(where:{ $0.id == snapshot.displayID })
+                        ?? Display.containing(frame,in:displays) else { continue }
+                previous.append(WindowPlacementSnapshot(window,frame:frame,displayID:display.id,minimized:minimized))
+                targets.append(Geometry.clamp(snapshot.frame,to:display.visible))
+            }
+            guard !previous.isEmpty else { continue }
+            let restorable = previous.map(\.window)
+            let wanted = snapshots.filter { snapshot in restorable.contains { $0.id == snapshot.window.id } }
+            cancelDrag()
+            green.hide()
+            let rollback = { [weak self] in
+                guard let self else { return }
+                for item in previous {
+                    if item.window.isMinimized && !item.minimized { _ = item.window.unminimize() }
+                    if !Geometry.approximately(item.window.frame ?? .null,item.frame,tolerance:0.49) {
+                        _ = item.window.setFrame(item.frame)
+                    }
+                    if item.minimized { _ = item.window.minimize() }
+                }
+                self.undoHistory.append(entry)
+            }
+            let complete: (Bool) -> Void = { [weak self] framesRestored in
+                guard let self else { return }
+                if framesRestored && wanted.allSatisfy({ !$0.minimized || $0.window.minimize() }) {
+                    for (snapshot, target) in zip(wanted,targets) { snapshot.restoreMetadata(at:target) }
+                    self.expansion = entry.expansion
+                    if let expanded = self.expansion?.expanded {
+                        _ = AXUIElementPerformAction(expanded.element,kAXRaiseAction as CFString)
+                    }
+                } else {
+                    rollback()
+                    self.status?(L10n.text("창의 최소 크기나 앱 제한 때문에 조절할 수 없습니다."))
+                }
+                self.refreshPairs()
+            }
+            let unhidden = previous.allSatisfy { !$0.minimized || $0.window.unminimize() }
+            let effectiveFrames = unhidden ? restorable.compactMap(\.frame) : []
+            guard effectiveFrames.count == restorable.count else { complete(false); return }
+            let motionSettings = Settings.shared.values.motion
+            if motionSettings.isEnabled, effectiveFrames != targets {
+                let ids = Set(restorable.map(\.id))
+                for pair in pairs.values where !pair.ids.isDisjoint(with:ids) { pair.hide() }
+                let transitions = zip(effectiveFrames,targets).map { FrameTransition(from:$0,to:$1) }
+                let motion = WindowMotion(exact:restorable,transitions:transitions,duration:motionSettings.shortcutDuration,
+                                          sameDisplay:false) { [weak self] completed, success in
+                    guard let self, self.layoutMotion === completed else { return }
+                    self.layoutMotion = nil
+                    self.undoInterruption = nil
+                    complete(success)
+                }
+                layoutMotion = motion
+                undoInterruption = rollback
+                let displayID = Display.containing(effectiveFrames[0])?.id
+                let screen = NSScreen.screens.first {
+                    ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == displayID
+                }
+                motion.start(on:screen ?? NSScreen.main)
+            } else {
+                complete(DividerFrames.apply(targets,windows:restorable,previous:effectiveFrames,sameDisplay:false).failed == nil)
+            }
+            return
+        }
+    }
+
     var activeWindow: ManagedWindow? {
         if NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() {
             guard let window = cachedFocused, !Settings.shared.values.ignoredApps.contains(window.bundleID) else { return nil }
@@ -50,6 +168,15 @@ final class WindowManager {
     }
     init() {
         green.perform = { [weak self] id,w in self?.execute(id, window: w) }
+        minimizeObserver.changed = { [weak self] element, minimized in
+            guard let self else { return }
+            if minimized {
+                let windows = self.pairs.values.flatMap(\.participatingWindows)
+                if let window = windows.first(where:{ CFEqual($0.element,element) }) {
+                    self.hideDividersForMinimizing(window)
+                }
+            } else { self.refreshPairs() }
+        }
     }
     func start() {
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
@@ -76,8 +203,10 @@ final class WindowManager {
         groupRetry?.cancel()
         groupRetry = nil
         groupUI.dismiss(animated:false)
-        groupMotion?.cancel(restore:true)
-        groupMotion = nil
+        layoutMotion?.cancel(restore:true)
+        layoutMotion = nil
+        undoInterruption?()
+        undoInterruption = nil
         let activePlacements = Array(placements.values)
         placements.removeAll()
         for placement in activePlacements { placement.motion.cancel(restore:true) }
@@ -87,6 +216,8 @@ final class WindowManager {
     }
     private func clearPairs() {
         lastPairWindows = nil
+        minimizing.removeAll()
+        minimizeObserver.update([])
         let previous = Array(pairs.values)
         pairs.removeAll()
         for pair in previous {
@@ -102,7 +233,10 @@ final class WindowManager {
         guard !isAnimatingLayout, !pairs.values.contains(where: \.dragging) else { return }
         guard !paused else { status?(L10n.text("SplitBar이 일시 정지되어 있습니다.")); return }
         guard Accessibility.trusted else { Accessibility.request(); status?(L10n.text("시스템 설정에서 SplitBar의 손쉬운 사용 권한을 켜 주세요.")); return }
+        if command == Self.undoCommand { undoPlacement(); return }
         if let layout = GroupLayout(command:command) {
+            // A group shortcut immediately after a placement supersedes that animation.
+            for placement in Array(placements.values) { stopPlacement(for:placement.snapshot.window) }
             arrange(layout, focusedWindow:window, animate:animate)
             return
         }
@@ -169,35 +303,45 @@ final class WindowManager {
             default: message = L10n.text("현재 화면에 배치할 수 있는 창이 {0}개뿐입니다.", String(describing:candidates.count))
             }
             status?(message)
-            groupUI.notice(message,on:display)
+            showGroupNotice(message,on:display)
             return
         }
         if candidates.count > layout.windowCount {
-            let fallbackIcon = NSImage(systemSymbolName:"macwindow",accessibilityDescription:nil) ?? NSImage()
-            var appDetails: [pid_t: (name: String, icon: NSImage)] = [:]
-            let options = candidates.map { entry in
-                let pid = entry.window.pid
-                if appDetails[pid] == nil {
-                    let app = NSRunningApplication(processIdentifier:pid)
-                    appDetails[pid] = (app?.localizedName ?? entry.window.bundleID, app?.icon ?? fallbackIcon)
-                }
-                let details = appDetails[pid] ?? (entry.window.bundleID, fallbackIcon)
-                let title = (axValue(entry.window.element,kAXTitleAttribute) as? String ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
-                return GroupWindowOption(id:entry.window.id,application:details.name,
-                                         title:title.isEmpty ? details.name : title,icon:details.icon)
-            }.sorted {
-                let order = $0.application.localizedStandardCompare($1.application)
-                return order == .orderedSame ? $0.title.localizedStandardCompare($1.title) == .orderedAscending : order == .orderedAscending
-            }
-            groupUI.choose(layout,options:options,on:display) { [weak self] ids in
-                self?.applyGroupSelection(ids, layout:layout, displayID:display.id, animate:animate)
-            }
+            chooseGroup(layout,candidates:candidates,on:display,animate:animate)
             return
         }
         let settings = Settings.shared.values
         guard let targets = layout.targets(for:candidates.map(\.frame),in:display.visible,gap:settings.gap,margin:settings.margin) else { return }
         placeGroup(candidates, targets:targets, display:display, animate:animate)
     }
+    private func chooseGroup(_ layout: GroupLayout, candidates: [(window: ManagedWindow, frame: CGRect)],
+                             on display: Display, animate: Bool, message: String? = nil) {
+        let fallbackIcon = NSImage(systemSymbolName:"macwindow",accessibilityDescription:nil) ?? NSImage()
+        var appDetails: [pid_t: (name: String, icon: NSImage)] = [:]
+        let options = candidates.map { entry in
+            let pid = entry.window.pid
+            if appDetails[pid] == nil {
+                let app = NSRunningApplication(processIdentifier:pid)
+                appDetails[pid] = (app?.localizedName ?? entry.window.bundleID, app?.icon ?? fallbackIcon)
+            }
+            let details = appDetails[pid] ?? (entry.window.bundleID, fallbackIcon)
+            let title = (axValue(entry.window.element,kAXTitleAttribute) as? String ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
+            return GroupWindowOption(id:entry.window.id,application:details.name,
+                                     title:title.isEmpty ? details.name : title,icon:details.icon)
+        }.sorted {
+            let order = $0.application.localizedStandardCompare($1.application)
+            return order == .orderedSame ? $0.title.localizedStandardCompare($1.title) == .orderedAscending : order == .orderedAscending
+        }
+        groupUI.choose(layout,options:options,on:display,message:message) { [weak self] ids in
+            self?.applyGroupSelection(ids, layout:layout, displayID:display.id, animate:animate)
+        }
+    }
+
+    private func showGroupNotice(_ message: String, detail: String? = nil, on display: Display) {
+        let junctions = pairs.values.filter { $0.view.junction && $0.panel.isPresented }.map { $0.panel.frame }
+        groupUI.notice(message,detail:detail,on:display,avoiding:junctions)
+    }
+
     private func groupCandidates(on display: Display, among displays: [Display]) -> [(window: ManagedWindow, frame: CGRect)] {
         var seen = Set<UUID>()
         return ax.visibleWindows(VisibleWindow.list(),forPlacement:true).filter {
@@ -215,7 +359,7 @@ final class WindowManager {
         guard selected.count == ids.count else {
             let message = L10n.text("선택한 창이 바뀌었습니다. 단축키를 눌러 다시 선택하세요.")
             status?(message)
-            groupUI.notice(message,on:display)
+            showGroupNotice(message,on:display)
             return
         }
         let settings = Settings.shared.values
@@ -227,39 +371,50 @@ final class WindowManager {
     private func placeGroup(_ candidates: [(window: ManagedWindow, frame: CGRect)], targets: [CGRect], display: Display,
                             animate: Bool, remaining: [ManagedWindow]? = nil, excluded: [String] = []) {
         let windows = candidates.map(\.window)
+        let before = candidates.map { WindowPlacementSnapshot($0.window,frame:$0.frame,displayID:display.id) }
         let transitions = zip(candidates.map(\.frame),targets).map { FrameTransition(from:$0.0,to:$0.1) }
         guard transitions.contains(where: { !Geometry.approximately($0.from,$0.to,tolerance:1) }) else {
             finishArrangement(windows, transitions:transitions, outcome:.placed, display:display,
-                              animate:animate, remaining:remaining, excluded:excluded, alreadyPlaced:true)
+                              animate:animate, remaining:remaining, excluded:excluded, before:before, alreadyPlaced:true)
             return
         }
         cancelDrag()
         green.hide()
         let movingIDs = Set(windows.map(\.id))
-        for pair in pairs.values where movingIDs.contains(pair.first.id) || movingIDs.contains(pair.second.id) {
+        for pair in pairs.values where !movingIDs.isDisjoint(with:pair.ids) {
             pair.hide()
         }
         let settings = Settings.shared.values
         let motionSettings = settings.motion
         let fitting: GroupLayout.Fitting?
-        if settings.groupConstraintPolicy == .fitMinimum {
+        if targets.count == 3 || settings.groupConstraintPolicy == .fitMinimum {
             let known = Dictionary(uniqueKeysWithValues:candidates.enumerated().map { index, candidate in
                 (index,candidate.window.knownMinimum(at:candidate.frame))
             }.filter { $0.1 != .zero })
-            fitting = GroupLayout.Fitting(targets:targets,gap:settings.gap,knownMinimums:known)
+            let cached = GroupLayout.Fitting(targets:targets,gap:settings.gap,knownMinimums:known)
+            fitting = cached.targets != nil ? cached : GroupLayout.Fitting(targets:targets,gap:settings.gap,knownMinimums:[:])
         } else {
             fitting = nil
         }
         let motion = WindowMotion(group:windows,transitions:transitions,workArea:display.visible,
                                   fitting:fitting,duration:motionSettings.shortcutDuration) { [weak self] completed, outcome in
-            guard let self, self.groupMotion === completed else { return }
-            self.groupMotion = nil
+            guard let self, self.layoutMotion === completed else { return }
+            self.layoutMotion = nil
             for (index, minimum) in completed.groupMinimums { windows[index].observedMinimum = minimum }
             let finalTransitions = zip(transitions,completed.finalTargets).map { FrameTransition(from:$0.from,to:$1) }
+            let requestedT = GroupLayout.isTLayout(targets)
+            let appliedT = GroupLayout.isTLayout(completed.finalTargets)
+            var alternateLayoutNotice: String?
+            if outcome == .placed, targets.count == 3, requestedT != appliedT {
+                alternateLayoutNotice = appliedT
+                    ? L10n.text("나란히 배치할 수 없어 창 3개를 T자로 배치했습니다.")
+                    : L10n.text("T자로 배치할 수 없어 창 3개를 나란히 배치했습니다.")
+            }
             self.finishArrangement(windows, transitions:finalTransitions, outcome:outcome, display:display,
-                                   animate:animate, remaining:remaining, excluded:excluded, restrictions:completed.groupRestrictions)
+                                   animate:animate, remaining:remaining, excluded:excluded, before:before,
+                                   restrictions:completed.groupRestrictions, alternateLayoutNotice:alternateLayoutNotice)
         }
-        groupMotion = motion
+        layoutMotion = motion
         let screen = NSScreen.screens.first {
             ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display.id
         }
@@ -267,7 +422,8 @@ final class WindowManager {
     }
     private func finishArrangement(_ windows: [ManagedWindow], transitions: [FrameTransition], outcome: GroupLayout.Outcome, display: Display,
                                    animate: Bool, remaining: [ManagedWindow]?, excluded: [String],
-                                   restrictions: [Int: CGSize] = [:], alreadyPlaced: Bool = false) {
+                                   before: [WindowPlacementSnapshot], restrictions: [Int: CGSize] = [:],
+                                   alreadyPlaced: Bool = false, alternateLayoutNotice: String? = nil) {
         let settingsHint = L10n.text("설정 → 일반 → 균등 배치에서 이 동작을 바꿀 수 있습니다.")
         let fitReasons = restrictions.keys.sorted().compactMap { index in
             restrictions[index].map { describeMinimum(windows[index],minimum:$0) }
@@ -282,9 +438,12 @@ final class WindowManager {
             let message = L10n.text("요청한 크기와 위치로 균등하게 배치할 수 없습니다.")
             let detail = (uniqueReasons(fitReasons + excluded + descriptions) + [settingsHint]).joined(separator:"\n")
             status?([message,detail].joined(separator:"\n"))
-            groupUI.notice(message,detail:detail,on:display)
             refreshPairs()
+            showGroupNotice(message,detail:detail,on:display)
             return
+        }
+        var snapshots = before.filter { snapshot in
+            snapshot.window.frame.map { !Geometry.approximately($0,snapshot.frame,tolerance:0.49) } ?? false
         }
         if !alreadyPlaced {
             for (window, transition) in zip(windows,transitions) {
@@ -300,22 +459,31 @@ final class WindowManager {
                 guard NSRunningApplication(processIdentifier:window.pid)?.isHidden == false,
                       let frame = window.frame, Display.containing(frame,in:displays)?.id == display.id,
                       !window.isFullScreen else { continue }
+                let snapshot = WindowPlacementSnapshot(window,frame:frame,displayID:display.id,minimized:window.isMinimized)
                 if !window.minimize() { couldMinimizeAll = false }
+                else if !snapshot.minimized { snapshots.append(snapshot) }
             }
         }
         if remaining != nil || !excluded.isEmpty {
             for window in windows.reversed() { _ = AXUIElementPerformAction(window.element,kAXRaiseAction as CFString) }
         }
+        recordUndo(snapshots)
         let message: String
-        if !couldMinimizeAll { message = L10n.text("창을 배치했지만 일부 창을 최소화할 수 없습니다.") }
+        let minimizeNotice = L10n.text("창을 배치했지만 일부 창을 최소화할 수 없습니다.")
+        if let alternateLayoutNotice { message = alternateLayoutNotice }
+        else if !couldMinimizeAll { message = minimizeNotice }
         else if !excluded.isEmpty { message = L10n.text("배치 가능한 창 {0}개로 분할했습니다.", String(describing:windows.count)) }
         else if !fitReasons.isEmpty { message = L10n.text("창 {0}개의 최소 크기에 맞춰 분할했습니다.", String(windows.count)) }
         else { message = alreadyPlaced ? L10n.text("이미 균등하게 배치되어 있습니다.") : L10n.text("창을 균등하게 배치했습니다.") }
         let reasons = uniqueReasons(excluded).map { L10n.text("제외 · ") + $0 } + uniqueReasons(fitReasons)
-        let detail = reasons.isEmpty ? nil : (reasons + [settingsHint]).joined(separator:"\n")
+        var details = reasons.isEmpty ? [] : reasons + [settingsHint]
+        if alternateLayoutNotice != nil, !couldMinimizeAll { details.append(minimizeNotice) }
+        let detail = details.isEmpty ? nil : details.joined(separator:"\n")
         status?([message,detail].compactMap { $0 }.joined(separator:"\n"))
-        if !couldMinimizeAll || detail != nil { groupUI.notice(message,detail:detail,on:display) }
         refreshPairs()
+        if alternateLayoutNotice != nil || !couldMinimizeAll || detail != nil {
+            showGroupNotice(message,detail:detail,on:display)
+        }
     }
 
     private func describeMismatch(_ window: ManagedWindow, _ mismatch: GroupLayout.Mismatch, target: CGRect) -> String {
@@ -361,39 +529,47 @@ final class WindowManager {
         return candidates.count == windows.count ? candidates : nil
     }
     private func stopPlacement(for window: ManagedWindow) {
-        placements.removeValue(forKey:window.id)?.motion.cancel(restore:false)
+        guard let placement = placements.removeValue(forKey:window.id) else { return }
+        placement.motion.cancel(restore:false)
+        if let frame = window.frame, !Geometry.approximately(frame,placement.snapshot.frame,tolerance:0.49) {
+            recordUndo([placement.snapshot])
+        }
     }
     private func startPlacement(_ window: ManagedWindow, target: CGRect, command: String, restoring: Bool,
                                 duration: TimeInterval, screenID: CGDirectDisplayID) -> Bool {
         stopPlacement(for:window)
         guard let start = window.frame, !Geometry.approximately(start,target,tolerance:1) else { return false }
+        let snapshot = WindowPlacementSnapshot(window,frame:start,displayID:screenID)
         if window.originalFrame == nil { window.originalFrame = start }
-        for pair in pairs.values where pair.first.id == window.id || pair.second.id == window.id { pair.hide() }
+        for pair in pairs.values where pair.ids.contains(window.id) { pair.hide() }
         let transition = FrameTransition(from:start,to:target)
         let motion = WindowMotion(window:window,transition:transition,duration:duration) { [weak self, weak window] completed, success in
             guard let self, let window, self.placements[window.id]?.motion === completed else { return }
             self.placements.removeValue(forKey:window.id)
             if success, let actual = window.frame {
+                if !Geometry.approximately(actual,start,tolerance:0.49) { self.recordUndo([snapshot]) }
                 self.recordPlacement(window,actual:actual,target:target,restoring:restoring)
             } else {
                 self.status?(L10n.text("앱이 창 크기 변경을 거부했습니다."))
             }
             self.refreshPairs()
         }
-        placements[window.id] = Placement(motion:motion,command:command)
+        placements[window.id] = Placement(motion:motion,command:command,snapshot:snapshot)
         let screen = NSScreen.screens.first {
             ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == screenID
         }
         motion.start(on:screen)
         return true
     }
-    func apply(_ target: CGRect, to w: ManagedWindow) {
+    func apply(_ target: CGRect, to w: ManagedWindow, undoFrame: CGRect? = nil) {
         guard !isAnimatingLayout else { return }
         stopPlacement(for:w)
         guard let before = w.frame else { return }
+        let snapshot = WindowPlacementSnapshot(w,frame:undoFrame ?? before)
         w.remember()
         guard w.setFrame(target) else { _ = w.setFrame(before); status?(L10n.text("앱이 창 크기 변경을 거부했습니다.")); return }
         if let actual = w.frame {
+            if !Geometry.approximately(actual,snapshot.frame,tolerance:0.49) { recordUndo([snapshot]) }
             recordPlacement(w,actual:actual,target:target,restoring:false)
         }
     }
@@ -407,7 +583,6 @@ final class WindowManager {
         else { status?(L10n.text("창을 배치했습니다.")) }
     }
     func refreshPairs(onlyIfChanged: Bool = false) {
-        if !isAnimatingLayout, placements.isEmpty, let focused = ax.focused() { cachedFocused = focused }
         guard !paused, Accessibility.trusted else {
             if !pairs.isEmpty || !placements.isEmpty { stopOperations() }
             return
@@ -420,102 +595,334 @@ final class WindowManager {
             return
         }
         guard settings.linkedResize || settings.greenButton else { return }
-        let cg = VisibleWindow.list().filter { $0.layer >= 0 && $0.layer < 20 && ($0.layer == 0 || $0.pid != getpid()) }
+        let cg = dividerWindows(from:VisibleWindow.list())
         if cg != lastHoverWindows || !onlyIfChanged {
             greenNeedsHitTest = true
             lastHoverWindows = cg
         }
-        guard settings.linkedResize else { return }
+        guard settings.linkedResize else {
+            if !onlyIfChanged, let focused = ax.focused() { cachedFocused = focused }
+            return
+        }
         let now = ProcessInfo.processInfo.systemUptime
         // WindowServer also exposes changes from apps that do not send accessibility notifications.
         // Periodically revalidate AX-only changes, such as whether a window is resizable.
         if onlyIfChanged, !didMove, cg == lastPairWindows, let lastPairRefresh,
            now - lastPairRefresh < Self.fullScanInterval { return }
+        if let focused = ax.focused() { cachedFocused = focused }
         lastPairWindows = cg
         lastPairRefresh = now
         let displays = Display.all
-        let windows = ax.visibleWindows(cg).compactMap { w, frame -> (ManagedWindow, CGRect, CGDirectDisplayID)? in
-            guard let display = Display.containing(frame, in: displays) else { return nil }
-            return (w, frame, display.id)
-        }
-        let maximumGap = PairBoundary.maximumGap(configured:Settings.shared.values.gap)
+        var seenWindows = Set<UUID>()
         let movingWindowID = didMove ? dragWindow?.id : nil
+        minimizing = minimizing.filter { $0.value > now }
+        let entries = ax.visibleWindows(cg).compactMap { window, frame -> DividerDiscovery.Entry? in
+            guard window.id != movingWindowID, minimizing[window.id] == nil, seenWindows.insert(window.id).inserted,
+                  let display = Display.containing(frame,in:displays) else { return nil }
+            return DividerDiscovery.Entry(window:window,frame:frame,displayID:display.id)
+        }
+        let discovery = DividerDiscovery(entries:entries,settings:settings,visibleWindows:cg)
+        let detected = discovery.detect()
+        let frames = discovery.frames
         var live = Set<String>()
-        for (first, firstFrame, screenID) in windows where first.id != movingWindowID {
-            for (second, secondFrame, secondScreenID) in windows
-                where second.id != first.id && second.id != movingWindowID && secondScreenID == screenID {
-                for axis in PairAxis.allCases {
-                    guard let boundary = axis.boundary(firstFrame,secondFrame,maximumGap:maximumGap) else { continue }
-                    let length = boundary.handleLength(preferred:Settings.shared.values.handleHeight)
-                    guard let center = boundary.handleCenter(length:length,exposed:{ firstProbe, secondProbe in
-                        visible(first,frame:firstFrame,at:firstProbe,in:cg) &&
-                            visible(second,frame:secondFrame,at:secondProbe,in:cg)
-                    }) else { continue }
-                    let key = axis.rawValue+first.id.uuidString+second.id.uuidString
-                    let pair = pairs[key] ?? WindowPair(first: first, second: second, axis: axis)
-                    pair.onFinish = { [weak self] in self?.refreshPairs() }
-                    pair.onRevealActions = { [weak self, weak pair] in
-                        self?.dismissDividerActions(except:pair)
-                    }
-                    pair.onStartPairAction = { [weak self, weak pair] in
-                        guard let self, let pair, !self.paused, !self.isAnimatingLayout, self.placements.isEmpty,
-                              !self.pairs.values.contains(where: \.dragging) else { return false }
-                        self.cancelDrag()
-                        self.green.hide()
-                        for neighbor in self.pairs.values where
-                            neighbor.first.id == pair.first.id || neighbor.first.id == pair.second.id ||
-                            neighbor.second.id == pair.first.id || neighbor.second.id == pair.second.id {
-                            neighbor.hide()
-                        }
-                        return true
-                    }
-                    pair.onFailure = { [weak self] in self?.status?(L10n.text("창의 최소 크기나 앱 제한 때문에 조절할 수 없습니다.")) }
-                    pair.onMinimum = { [weak self] window, area in
-                        guard let self, let display = Display.containing(area) else { return }
-                        let message = L10n.text("{0} 창은 최소 크기라 더 작게 줄일 수 없습니다.",window.appName)
-                        self.status?(message)
-                        self.groupUI.notice(message,on:display)
-                    }
-                    pairs[key] = pair
-                    live.insert(key)
-                    pair.show(firstFrame,secondFrame,crossOffset:center-boundary.center)
+        for item in detected.junctions {
+            let pair = divider(key:item.key,link:item.vertical,junction:true)
+            pair.show(link:item.vertical,center:item.point.y,companion:item.horizontal,junction:item.point)
+            pair.refreshActionAvailability(using:frames)
+            live.insert(item.key)
+        }
+        for item in detected.segments {
+            let pair = divider(key:item.key,link:item.link,junction:false)
+            if let offset = item.pairOffset, let a = frames[pair.first.id], let b = frames[pair.second.id] {
+                pair.show(a,b,crossOffset:offset,length:item.length)
+            } else {
+                pair.show(link:item.link,center:item.center,length:item.length)
+            }
+            pair.refreshActionAvailability(using:frames)
+            live.insert(item.key)
+        }
+        if let expansion {
+            let valid = expansionIsValid(expansion)
+            if valid { expansionInvalidSince = nil }
+            if valid, minimizing[expansion.expanded.id] == nil, !live.contains(expansion.key) {
+                let a = expansion.snapshots[0], b = expansion.snapshots[1]
+                let first = expansion.axis.oriented(a.frame), second = expansion.axis.oriented(b.frame)
+                let position = (first.maxX+second.minX)/2
+                let cross = max(first.minY,second.minY)...min(first.maxY,second.maxY)
+                let link = DividerLink(axis:expansion.axis,leading:[a.window],trailing:[b.window],position:position,cross:cross)
+                let point = expansion.axis.oriented(CGPoint(x:position,y:(cross.lowerBound+cross.upperBound)/2))
+                if discovery.isExposed(expansion.expanded,at:point,fallback:expansion.target) {
+                    let pair = divider(key:expansion.key,link:link,junction:false)
+                    pair.show(a.frame,b.frame,crossOffset:0)
+                    live.insert(expansion.key)
                 }
+            } else if !valid {
+                // AX and the WindowServer can report different states while the Dock
+                // animates a minimized window. Let that transition settle before clearing.
+                if let since = expansionInvalidSince, now-since >= 0.65 { self.expansion = nil }
+                else if expansionInvalidSince == nil { expansionInvalidSince = now }
             }
         }
-        for key in Array(pairs.keys) where !live.contains(key) { pairs[key]?.hide(); pairs.removeValue(forKey: key) }
+        for key in Array(pairs.keys) where !live.contains(key) { pairs.removeValue(forKey:key)?.hide() }
+        minimizeObserver.update(pairs.values.flatMap(\.participatingWindows))
     }
+
+    private func hideDividersForMinimizing(_ window: ManagedWindow) {
+        let linked = pairs.values.filter { $0.ids.contains(window.id) }
+        guard !linked.isEmpty else { return }
+        minimizing[window.id] = ProcessInfo.processInfo.systemUptime+0.75
+        lastPairWindows = nil
+        for pair in linked {
+            pair.finish(true)
+            pair.hide()
+        }
+    }
+
+    private func divider(key: String, link: DividerLink, junction: Bool) -> WindowPair {
+        if let existing = pairs[key] { return existing }
+        let pair = WindowPair(first:link.leading[0],second:link.trailing[0],axis:link.axis,junction:junction)
+        pair.onFinish = { [weak self] in self?.refreshPairs() }
+        pair.onRevealActions = { [weak self, weak pair] in self?.dismissDividerActions(except:pair) }
+        pair.onStartPairAction = { [weak self, weak pair] in
+            guard let self, let pair, !self.paused, !self.isAnimatingLayout, self.placements.isEmpty,
+                  !self.pairs.values.contains(where: \.dragging) else { return false }
+            self.cancelDrag()
+            self.green.hide()
+            for neighbor in self.pairs.values where !neighbor.ids.isDisjoint(with:pair.ids) { neighbor.hide() }
+            return true
+        }
+        pair.onFailure = { [weak self] in self?.status?(L10n.text("창의 최소 크기나 앱 제한 때문에 조절할 수 없습니다.")) }
+        pair.onSwapFailure = { [weak self, weak pair] in
+            guard let self, let pair else { return }
+            let message = L10n.text("현재 배치나 앱의 창 크기 제한 때문에 위치를 교환할 수 없습니다.")
+            self.status?(message)
+            let anchor = Geometry.flip(pair.panel.frame,primaryHeight:Display.primaryHeight)
+            if let display = Display.containing(anchor) { self.showGroupNotice(message,on:display) }
+        }
+        pair.onMinimum = { [weak self] window, area in
+            guard let self, let display = Display.containing(area) else { return }
+            let message = L10n.text("{0} 창은 최소 크기라 더 작게 줄일 수 없습니다.",window.appName)
+            self.status?(message)
+            self.showGroupNotice(message,on:display)
+        }
+        pair.canBeginDrag = { [weak self] in
+            guard let self else { return false }
+            return !self.paused && !self.isAnimatingLayout && self.placements.isEmpty
+                && !self.pairs.values.contains(where: \.dragging)
+        }
+        pair.onDragBegan = { [weak self, weak pair] in
+            guard let self, let pair else { return }
+            self.green.hide()
+            for neighbor in self.pairs.values where neighbor !== pair && !neighbor.ids.isDisjoint(with:pair.ids) {
+                neighbor.hide()
+            }
+        }
+        pair.recordUndo = { [weak self] in self?.recordUndo($0) }
+        pair.canUndo = { [weak self] in self?.canUndo == true }
+        pair.undo = { [weak self] in self?.execute(Self.undoCommand) }
+        pair.canRestoreExpansion = { [weak self] in self?.expansion?.key == key }
+        pair.canRotate = { [weak self, weak pair] in
+            guard let self, let pair else { return false }
+            return self.rotationTargets(for:pair) != nil
+        }
+        pair.canExpand = { [weak self, weak pair] in
+            guard let self, let pair else { return false }
+            return self.expansion == nil && self.expansionFrames(pair) != nil
+        }
+        pair.rotate = { [weak self, weak pair] in
+            guard let self, let pair else { return }
+            self.rotate(pair)
+        }
+        pair.expand = { [weak self, weak pair] leading in
+            guard let self, let pair else { return }
+            self.expand(pair,key:key,leading:leading)
+        }
+        pairs[key] = pair
+        return pair
+    }
+
+    private func pairActionFrames(_ pair: WindowPair) -> [CGRect]? {
+        guard !paused, !isAnimatingLayout, placements.isEmpty, !pair.dragging,
+              !pair.view.junction, pair.link == nil,
+              expansion?.snapshots.contains(where:{ pair.ids.contains($0.window.id) }) != true,
+              pair.first.isUsable, pair.second.isUsable,
+              let a = pair.first.frame, let b = pair.second.frame,
+              pair.axis.isAdjacent(a,b,maximumGap:PairBoundary.maximumGap(configured:Settings.shared.values.gap)) else { return nil }
+        return [a,b]
+    }
+
+    private func layoutAddsOverlap(_ targets: [CGRect], replacing frames: [CGRect], of pair: WindowPair) -> Bool {
+        let listed = VisibleWindow.list().filter { $0.layer == 0 && $0.pid != getpid() }
+        let owners = [pair.first,pair.second]
+        let ownOrder = owners.enumerated().compactMap { index, window in
+            listed.firstIndex { item in
+                item.pid == window.pid && (item.id == window.windowServerID ||
+                    Geometry.approximately(item.rect,frames[index],tolerance:5))
+            }
+        }
+        let foreground = ownOrder.max().map { listed.prefix($0) } ?? listed.prefix(0)
+        return foreground.enumerated().contains { order, item in
+            guard !ownOrder.contains(order) else { return false }
+            return targets.contains { target in
+                let overlap = target.intersection(item.rect)
+                guard !overlap.isNull, overlap.width > 2, overlap.height > 2 else { return false }
+                let covered = frames.map { $0.intersection(overlap) }.reduce(CGFloat.zero) {
+                    $0 + ($1.isNull ? 0 : $1.width*$1.height)
+                }
+                return overlap.width*overlap.height-covered > max(overlap.width,overlap.height)*2
+            }
+        }
+    }
+
+    private func rotationTargets(for pair: WindowPair, from frames: [CGRect]? = nil,
+                                 minimums: [CGSize] = [.zero,.zero]) -> [CGRect]? {
+        guard let frames = frames ?? pairActionFrames(pair),
+              let display = Display.containing(frames[0].union(frames[1])),
+              let result = LinkedDivider.rotated(frames[0],frames[1],from:pair.axis,
+                                                 minimums:(minimums[0],minimums[1]),within:display.visible) else { return nil }
+        let targets = [result.0,result.1]
+        return layoutAddsOverlap(targets,replacing:frames,of:pair) ? nil : targets
+    }
+
+    private func expansionFrames(_ pair: WindowPair) -> [CGRect]? {
+        guard let frames = pairActionFrames(pair) else { return nil }
+        let area = frames[0].union(frames[1])
+        guard Display.containing(area)?.visible.insetBy(dx:-2,dy:-2).contains(area) == true,
+              !layoutAddsOverlap([area],replacing:frames,of:pair) else { return nil }
+        return frames
+    }
+
+    private func rotate(_ pair: WindowPair) {
+        guard let frames = pairActionFrames(pair), let targets = rotationTargets(for:pair,from:frames),
+              targets != frames, pair.onStartPairAction?() != false else { return }
+        let windows = [pair.first,pair.second]
+        let before = zip(windows,frames).map { WindowPlacementSnapshot($0,frame:$1) }
+        let settings = Settings.shared.values.motion
+        let area = targets[0].union(targets[1])
+        let targetAxis: PairAxis = pair.axis == .sideBySide ? .stacked : .sideBySide
+        let oriented = targets.map(targetAxis.oriented)
+        let gap = max(0,oriented[1].minX-oriented[0].maxX)
+        let known = Dictionary(uniqueKeysWithValues:windows.indices.map {
+            ($0,windows[$0].knownMinimum(at:frames[$0]))
+        })
+        let fitting = GroupLayout.Fitting(targets:targets,gap:gap,knownMinimums:known)
+        let transitions = zip(frames,targets).map { FrameTransition(from:$0,to:$1) }
+        // Fit and verify on the worker before deciding whether to roll back. A slow
+        // app or a minimum size must not bounce through the original arrangement.
+        let motion = WindowMotion(group:windows,transitions:transitions,workArea:area,fitting:fitting,
+                                  duration:settings.shortcutDuration) { [weak self, weak pair] completed, outcome in
+            guard let self, self.layoutMotion === completed else { return }
+            self.layoutMotion = nil
+            let actual = windows.compactMap(\.frame)
+            let valid = outcome == .placed && actual.count == 2
+                && targetAxis.isAdjacent(actual[0],actual[1],maximumGap:gap+4)
+            if valid {
+                for (index,minimum) in completed.groupMinimums {
+                    windows[index].observedMinimum = minimum
+                }
+            }
+            self.finishRotation(before,actual:valid ? actual.map(Optional.some) : [],pair:pair)
+        }
+        layoutMotion = motion
+        motion.start(on:pair.panel.screen ?? NSScreen.main,animated:settings.isEnabled)
+    }
+
+    private func finishRotation(_ before: [WindowPlacementSnapshot], actual: [CGRect?], pair: WindowPair?) {
+        let frames = actual.compactMap { $0 }
+        if frames.count == before.count {
+            recordUndo(before)
+            for (snapshot, frame) in zip(before,frames) {
+                if snapshot.original == nil { snapshot.window.originalFrame = snapshot.frame }
+                snapshot.window.lastSnappedFrame = frame
+            }
+        } else { pair?.onFailure?() }
+        refreshPairs()
+    }
+
+    private func expand(_ pair: WindowPair, key: String, leading: Bool) {
+        guard expansion == nil, let frames = expansionFrames(pair),
+              pair.onStartPairAction?() != false else { return }
+        let windows = [pair.first,pair.second]
+        let before = zip(windows,frames).map { WindowPlacementSnapshot($0,frame:$1) }
+        let index = leading ? 0 : 1
+        let expanded = windows[index]
+        let target = frames[0].union(frames[1])
+        // Keep the companion in its slot under the expanded window, avoiding the
+        // asynchronous Dock minimize/unminimize animation during restore and Undo.
+        let result = DividerFrames.apply([target],windows:[expanded],previous:[frames[index]])
+        if result.failed == nil, AXUIElementPerformAction(expanded.element,kAXRaiseAction as CFString) == .success {
+            recordUndo(before)
+            expansion = Expansion(key:key,axis:pair.axis,snapshots:before,expanded:expanded,target:target)
+        } else {
+            _ = expanded.setFrame(frames[index])
+            pair.onFailure?()
+        }
+        refreshPairs()
+    }
+
+    private func expansionIsValid(_ state: Expansion) -> Bool {
+        !state.expanded.isMinimized
+            && state.expanded.frame.map { Geometry.approximately($0,state.target,tolerance:2) } == true
+            && state.snapshots.filter { $0.window.id != state.expanded.id }.allSatisfy { snapshot in
+                !snapshot.window.isMinimized
+                    && snapshot.window.frame.map { Geometry.approximately($0,snapshot.frame,tolerance:2) } == true
+            }
+    }
+
+    func expansionAction(for window: ManagedWindow?) -> (() -> Void)? {
+        guard let window, let pair = pairs.values.first(where:{ $0.panel.isPresented &&
+            ($0.first.id == window.id || $0.second.id == window.id) && $0.canExpand?() == true }) else { return nil }
+        let leading = pair.first.id == window.id
+        return { [weak pair] in pair?.expand?(leading) }
+    }
+
+    var hasExpansion: Bool { expansion != nil && !paused && !isAnimatingLayout && placements.isEmpty }
+
+    func restoreExpansion() {
+        guard hasExpansion, let state = expansion, expansionIsValid(state) else { return }
+        guard let current = state.expanded.frame,
+              let snapshot = state.snapshots.first(where:{ $0.window.id == state.expanded.id }) else { return }
+        let before = WindowPlacementSnapshot(state.expanded,frame:current)
+        let result = DividerFrames.apply([snapshot.frame],windows:[state.expanded],previous:[current])
+        if result.failed == nil {
+            recordUndo([before])
+            snapshot.restoreMetadata(at:snapshot.frame)
+            expansion = nil
+        } else {
+            status?(L10n.text("창의 최소 크기나 앱 제한 때문에 조절할 수 없습니다."))
+        }
+        refreshPairs()
+    }
+
     private func dismissDividerActions(outside point: CGPoint? = nil, except active: WindowPair? = nil) {
         for pair in pairs.values where pair !== active { pair.dismissActions(outside:point) }
-    }
-    private func visible(_ window: ManagedWindow, frame rect: CGRect, at point: CGPoint, in list: [VisibleWindow]) -> Bool {
-        for item in list where item.rect.contains(point) {
-            // Ignore SplitBar overlays while allowing its normal settings window to cover a boundary.
-            if item.pid == getpid() && item.layer != 0 { continue }
-            if item.pid == window.pid && Geometry.approximately(item.rect,rect,tolerance: 5) { return true }
-            // Ignore desktop wallpaper and menu bar; honor normal and floating occluders.
-            // The Dock may publish a transparent full-display layer-20 event surface.
-            // It is not an occluding app window. Normal/floating app windows are below it.
-            if item.layer >= 0 && item.layer < 20 { return false }
-        }
-        return false
     }
     func cancelDrag() {
         dragWindow = nil; downFrame = nil; didMove = false; didRestore = false
         pendingFrame = nil; lastZone = nil; firstThird = nil; preview.hide()
     }
     func handle(_ event: NSEvent) {
-        if event.type == .leftMouseDown, !placements.isEmpty,
-           let (window,_) = ax.at(Display.mouse), placements[window.id] != nil {
-            stopPlacement(for:window)
-            refreshPairs()
+        let mouse = event.cgEvent?.location ?? Display.mouse
+        let needsHit = !pairs.isEmpty || !placements.isEmpty || Settings.shared.values.snapping
+        let hit = event.type == .leftMouseDown && needsHit && Accessibility.trusted && !paused ? ax.at(mouse) : nil
+        if let (window,element) = hit {
+            if !pairs.isEmpty,
+               (axValue(element,kAXSubroleAttribute) as? String) == kAXMinimizeButtonSubrole {
+                hideDividersForMinimizing(window)
+                cancelDrag()
+                return
+            }
+            if placements[window.id] != nil {
+                stopPlacement(for:window)
+                refreshPairs()
+            }
         }
         guard !paused, !isAnimatingLayout, Accessibility.trusted, Settings.shared.values.snapping,
               !pairs.values.contains(where: \.dragging) else { return }
-        let mouse = Display.mouse
         switch event.type {
         case .leftMouseDown:
             cancelDrag(); green.hide()
-            if let (w,_) = ax.at(mouse) { dragWindow = w; downFrame = w.frame; downPoint = mouse }
+            if let (w,_) = hit { dragWindow = w; downFrame = w.frame; downPoint = mouse }
         case .leftMouseDragged:
             guard let w = dragWindow, let initial = downFrame, let actual = w.frame else { return }
             if event.modifierFlags.contains(.control) { pendingFrame = nil; preview.hide(); return }
@@ -534,7 +941,14 @@ final class WindowManager {
             }
             updateSnap(mouse)
         case .leftMouseUp:
-            if didMove, let w = dragWindow, let frame = pendingFrame, Date().timeIntervalSince(zoneSince) >= Settings.shared.values.snapDelay { apply(frame,to: w) }
+            if didMove, let w = dragWindow {
+                if let frame = pendingFrame, Date().timeIntervalSince(zoneSince) >= Settings.shared.values.snapDelay {
+                    apply(frame,to:w,undoFrame:downFrame)
+                } else if didRestore, let initial = downFrame, let actual = w.frame,
+                          !Geometry.approximately(initial,actual,tolerance:0.49) {
+                    recordUndo([WindowPlacementSnapshot(w,frame:initial)])
+                }
+            }
             cancelDrag()
             DispatchQueue.main.asyncAfter(deadline: .now()+0.2) { [weak self] in self?.refreshPairs() }
         default: break
@@ -570,7 +984,42 @@ final class WindowManager {
         if lastZone != key { zoneSince = Date(); lastZone = key; pendingFrame = frame; preview.hide() }
         if Date().timeIntervalSince(zoneSince) >= p.snapDelay { preview.show(frame) }
     }
+    private func dividerWindows(from snapshot: [VisibleWindow]) -> [VisibleWindow] {
+        let ownedWindows = Set(NSApp.windows.filter { $0.isVisible && !($0 is PassivePanel) }.compactMap { CGWindowID(exactly:$0.windowNumber) })
+        return snapshot.filter { item in
+            item.layer >= 0 && (item.pid == getpid() ? ownedWindows.contains(item.id) : item.layer < 20)
+        }
+    }
+
+    private func hideUndisplayedDividers() {
+        guard !paused, !isAnimatingLayout, placements.isEmpty, !pairs.isEmpty,
+              !pairs.values.contains(where: \.dragging) else { return }
+        let presented = pairs.values.filter { $0.panel.isPresented }
+        guard !presented.isEmpty else { return }
+        // The WindowServer exposes the animated bounds before AX reports minimization.
+        let visible = dividerWindows(from:VisibleWindow.list())
+        let onscreen = Dictionary(uniqueKeysWithValues:visible.map { ($0.id,$0.rect) })
+        guard !onscreen.isEmpty else { return }
+        let previous = Dictionary(uniqueKeysWithValues:(lastPairWindows ?? []).map { ($0.id,$0.rect) })
+        for pair in presented {
+            let participants = pair.participatingWindows
+            let moved = participants.contains { window in
+                guard let id = window.windowServerID else { return false }
+                guard let displayed = onscreen[id] else { return true }
+                guard let detected = previous[id] else { return false }
+                return !Geometry.approximately(displayed,detected,tolerance:8)
+            }
+            let center = CGPoint(x:pair.panel.frame.midX,y:Display.primaryHeight-pair.panel.frame.midY)
+            let covered = pair.view.junction && DividerDiscovery.junctionIsCovered(at:center,by:visible,participants:participants)
+            if moved || covered {
+                pair.hide()
+                lastPairRefresh = nil
+            }
+        }
+    }
+
     private func hover() {
+        hideUndisplayedDividers()
         if !paused, didMove, let frame = pendingFrame, NSEvent.pressedMouseButtons & 1 != 0,
            Date().timeIntervalSince(zoneSince) >= Settings.shared.values.snapDelay, !preview.panel.isPresented {
             preview.show(frame)

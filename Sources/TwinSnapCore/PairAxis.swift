@@ -37,7 +37,7 @@ public enum PairAxis: String, CaseIterable {
         // Mixed apps and tilers can leave small offsets. Still require two
         // nearly matching edges, so full-height and quarter windows don't link.
         let tolerance = min(32, max(6, shorterSide*0.08))
-        guard a.width > 100, b.width > 100, end-start > 140,
+        guard a.width > 100, b.width > 100, end-start >= 70,
               abs(a.minY-b.minY) <= tolerance, abs(a.maxY-b.maxY) <= tolerance,
               gap >= -12, gap <= maximumGap else { return nil }
         let inset = max(12, 4-gap)

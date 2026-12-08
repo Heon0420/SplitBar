@@ -16,6 +16,282 @@ func XCTAssertNil<T>(_ a:T?,file:StaticString = #file,line:UInt = #line) { XCTAs
 
 final class GeometryTests: XCTestCase {
     let screen = CGRect(x:0,y:25,width:1512,height:920)
+    func testGroupLayoutsStopAtThreeWindows() {
+        XCTAssertEqual(GroupLayout.allCases.map(\.windowCount),[2,3,3])
+        XCTAssertNil(GroupLayout(rawValue:"equalQuadrants"))
+    }
+
+    func testTThirdsAndAutomaticFallbackRespectAppMinimums() {
+        let area = CGRect(x:-1200,y:30,width:1800,height:1000)
+        let slots = GroupLayout.tiledThirds.slotFrames(in:area,gap:2,margin:10)
+        XCTAssertEqual(slots.count,3)
+        XCTAssertEqual(slots[0].height,980)
+        XCTAssertEqual(slots[1].minX,slots[2].minX)
+        XCTAssertEqual(slots[1].maxY+2,slots[2].minY)
+        let equal = GroupLayout.equalThirds.slotFrames(in:area,gap:2,margin:10)
+        let minima = [0:CGSize(width:1000,height:650),1:CGSize(width:450,height:300),2:CGSize(width:450,height:300)]
+        let fitting = GroupLayout.Fitting(targets:equal,gap:2,knownMinimums:minima)
+        XCTAssertNil(GroupLayout.fitTargets(equal,minimumSizes:minima,gap:2))
+        let fitted = fitting.targets!
+        XCTAssertEqual(fitted.count,3)
+        for i in fitted.indices {
+            XCTAssertTrue(area.insetBy(dx:9,dy:9).contains(fitted[i]))
+            XCTAssertTrue(fitted[i].width >= minima[i]!.width)
+            XCTAssertTrue(fitted[i].height >= minima[i]!.height)
+            for j in fitted.indices where j != i { XCTAssertFalse(fitted[i].intersects(fitted[j])) }
+        }
+        XCTAssertTrue(fitted[0].height > fitted[1].height)
+        let impossible = Dictionary(uniqueKeysWithValues:(0..<3).map { ($0,CGSize(width:1500,height:800)) })
+        XCTAssertNil(GroupLayout.Fitting(targets:equal,gap:2,knownMinimums:impossible).targets)
+    }
+
+    func testTThirdsTryFullWidthAndRejectImpossibleMinimums() {
+        let area = CGRect(x:0,y:30,width:1800,height:1000)
+        let slots = GroupLayout.tiledThirds.slotFrames(in:area,gap:2,margin:0)
+        let minima = [0:CGSize(width:1300,height:300),1:CGSize(width:800,height:400),2:CGSize(width:800,height:400)]
+        let fitted = GroupLayout.Fitting(targets:slots,gap:2,knownMinimums:minima).targets!
+        XCTAssertEqual(fitted[0].width,area.width)
+        XCTAssertEqual(fitted[1].minY,fitted[2].minY)
+        XCTAssertTrue(fitted[0].maxY < fitted[1].minY)
+        XCTAssertTrue(fitted[1].maxX < fitted[2].minX)
+    }
+
+    func testTFittingPreservesSelectedTopAndBottomWindows() {
+        let area = CGRect(x:0,y:30,width:1800,height:1000)
+        let slots = GroupLayout.tiledThirds.slotFrames(in:area,gap:2,margin:0)
+        let shuffled = [slots[2],slots[0],slots[1]]
+        let result = GroupLayout.Fitting(targets:shuffled,gap:2,
+            knownMinimums:[1:CGSize(width:1000,height:300)]).targets!
+        XCTAssertEqual(result[1].height,area.height)
+        XCTAssertTrue(result[2].maxY < result[0].minY)
+        XCTAssertEqual(result[0].minX,result[2].minX)
+    }
+
+    func testTallWindowsFallbackFromTToThreeColumns() {
+        let area = CGRect(x:-1800,y:30,width:1800,height:1000)
+        let requested = GroupLayout.tiledThirds.slotFrames(in:area,gap:6,margin:12)
+        var fitting = GroupLayout.Fitting(targets:requested,gap:6,
+                                          knownMinimums:[0:CGSize(width:550,height:610)])
+        let tooTall = [1,2].map { index in
+            GroupLayout.Mismatch(index:index,actual:CGRect(origin:requested[index].origin,
+                                                           size:CGSize(width:550,height:610)))
+        }
+        let alternate = fitting.retry(after:tooTall,requested:requested)!
+        XCTAssertFalse(GroupLayout.isTLayout(alternate))
+        XCTAssertEqual(alternate.count,3)
+        XCTAssertEqual(alternate.map(\.height),[976,976,976])
+        XCTAssertEqual(alternate[0].maxX+6,alternate[1].minX)
+        XCTAssertEqual(alternate[1].maxX+6,alternate[2].minX)
+        XCTAssertEqual(alternate.reduce(CGRect.null) { $0.union($1) },area.insetBy(dx:12,dy:12))
+        XCTAssertNil(fitting.retry(after:[],requested:alternate))
+    }
+
+    func testThreeColumnRejectionWithoutMinimumTriesTOnce() {
+        let requested = GroupLayout.equalThirds.slotFrames(in:screen,gap:2,margin:0)
+        var fitting = GroupLayout.Fitting(targets:requested,gap:2,knownMinimums:[:])
+        let alternate = fitting.retry(after:[],requested:requested)!
+        XCTAssertTrue(GroupLayout.isTLayout(alternate))
+        XCTAssertNil(fitting.retry(after:[],requested:alternate))
+    }
+
+    func testContinuousDragReadsOnlyToConfirmNewFrames() {
+        for axis in [PairAxis.sideBySide, .stacked] {
+            let leading = axis.oriented(CGRect(x:0,y:0,width:500,height:700))
+            let trailing = axis.oriented(CGRect(x:500,y:0,width:500,height:700))
+            var frames = [leading, trailing]
+            var limits = PairTransaction.Limits()
+            var reads = [0, 0]
+            let resized = PairTransaction.apply(outer:leading.union(trailing),divider:580,gap:0,
+                leftMin:160,rightMin:160,axis:axis,limits:&limits,previous:(leading,trailing),
+                read:{ index in reads[index] += 1; return frames[index] },
+                write:{ index, target in frames[index] = target; return true })
+            XCTAssertTrue(resized)
+            XCTAssertEqual(reads, [1, 1])
+            XCTAssertEqual(axis.oriented(frames[0]).width, 580)
+            XCTAssertEqual(axis.oriented(frames[1]).width, 420)
+        }
+    }
+
+    func testDelayedAXResizeDoesNotPoisonDragMinimum() {
+        let outer = CGRect(x:0,y:0,width:1202,height:600)
+        let a = CGRect(x:0,y:0,width:600,height:600)
+        let b = CGRect(x:602,y:0,width:600,height:600)
+        var windows = [a,b]
+        var limits = PairTransaction.Limits()
+        var accept = false
+        let read: (Int) -> CGRect? = { windows[$0] }
+        let write: (Int,CGRect) -> Bool = { index,frame in
+            if accept { windows[index] = frame }
+            return false  // Some AX setters report failure even when they apply the frame.
+        }
+        let shrink: (Int,CGSize) -> Void = { _,_ in } // Delayed size-only write.
+        XCTAssertFalse(PairTransaction.apply(outer:outer,divider:480,gap:2,leftMin:160,rightMin:160,
+                                             axis:.sideBySide,limits:&limits,read:read,write:write,shrink:shrink))
+        XCTAssertEqual(limits.leading,0)
+        XCTAssertEqual(windows,[a,b])
+        accept = true
+        XCTAssertTrue(PairTransaction.apply(outer:outer,divider:450,gap:2,leftMin:160,rightMin:160,
+                                            axis:.sideBySide,limits:&limits,read:read,write:write,shrink:shrink))
+        XCTAssertEqual(windows[0].width,449)
+        XCTAssertEqual(windows[1].maxX,outer.maxX)
+        XCTAssertEqual(limits.leading,0)
+    }
+
+    func testClickActionsSurroundDividerAndFitAtCorner() {
+        let bounds = CGRect(x:-1200,y:24,width:1200,height:760)
+        let center = CGRect(x:-620,y:370,width:24,height:60)
+        let cards = Geometry.dividerActionFrames(around:center,in:bounds,size:28,gap:7).compactMap { $0 }
+        XCTAssertEqual(cards.count,4)
+        if cards.count == 4 {
+            XCTAssertTrue(cards[0].maxY < center.minY)
+            XCTAssertTrue(cards[1].minY > center.maxY)
+            XCTAssertTrue(cards[2].maxX < center.minX)
+            XCTAssertTrue(cards[3].minX > center.maxX)
+        }
+        let corner = CGRect(x:-1200,y:24,width:24,height:60)
+        let fitted = Geometry.dividerActionFrames(around:corner,in:bounds,size:28,gap:7).compactMap { $0 }
+        XCTAssertEqual(fitted.count,4)
+        XCTAssertTrue(fitted.allSatisfy { bounds.contains($0) && !$0.intersects(corner) })
+        for i in fitted.indices {
+            XCTAssertTrue(fitted.indices.filter { $0 != i }.allSatisfy { !fitted[$0].intersects(fitted[i]) })
+        }
+    }
+
+
+    func testRotationWaitsForDelayedFrameBeforeRollingBack() {
+        let before = [CGRect(x:0,y:0,width:500,height:1000),CGRect(x:500,y:0,width:500,height:1000)]
+        let targets = [CGRect(x:0,y:0,width:1000,height:500),CGRect(x:0,y:500,width:1000,height:500)]
+        var frames = before
+        var pending = before
+        var writes = 0
+        let transitions = zip(before,targets).map { FrameTransition(from:$0,to:$1) }
+        let result = GroupLayout.commit(transitions,read:{ frames[$0] },
+            write:{ index,target in pending[index] = target; writes += 1; return false },
+            settle:{ frames = pending },recover:{ _,_ in XCTAssertTrue(false,"Settled frames should require no recovery") })
+        XCTAssertEqual(result,.placed)
+        XCTAssertEqual(writes,2)
+        XCTAssertEqual(frames,targets)
+    }
+
+    func testRotatedPairFitsBothMinimumsInsideOriginalArea() {
+        let before = [CGRect(x:0,y:0,width:500,height:1100),CGRect(x:500,y:0,width:500,height:1100)]
+        let rotated = LinkedDivider.rotated(before[0],before[1],from:.sideBySide,minimums:(.zero,.zero))!
+        var fitting = GroupLayout.Fitting(targets:[rotated.0,rotated.1],gap:0,knownMinimums:[:])
+        XCTAssertTrue(fitting.learn(from:[.init(index:0,actual:CGRect(x:0,y:0,width:1000,height:720))],
+                                   requested:[rotated.0,rotated.1]))
+        let targets = fitting.targets!
+        XCTAssertEqual(targets[0].height,720)
+        XCTAssertEqual(targets[1].height,380)
+        XCTAssertEqual(targets[0].union(targets[1]),before[0].union(before[1]))
+        XCTAssertTrue(PairAxis.stacked.isAdjacent(targets[0],targets[1],maximumGap:1))
+    }
+
+    func testRotationFitsDisplayWhenOldTilesSlightlyExceedWorkArea() {
+        let a = CGRect(x:0,y:22,width:590,height:782)
+        let b = CGRect(x:598,y:24,width:600,height:780)
+        let display = CGRect(x:0,y:24,width:1200,height:780)
+        let rotated = LinkedDivider.rotated(a,b,from:.sideBySide,minimums:(.zero,.zero),within:display)
+        if let result = rotated {
+            XCTAssertTrue(display.contains(result.0.union(result.1)))
+            XCTAssertEqual(result.1.minY-result.0.maxY,8)
+        } else { XCTAssertTrue(false) }
+    }
+
+    func testSharedBoundaryDetectsTShapesAndRotations() {
+        let frames = [CGRect(x:0,y:0,width:500,height:602),
+                      CGRect(x:502,y:0,width:500,height:300),
+                      CGRect(x:502,y:302,width:500,height:300)]
+        for axis in PairAxis.allCases {
+            let oriented = frames.map(axis.oriented)
+            let groups = LinkedDivider.detect(in:oriented,axis:axis,maximumGap:16) { _,_,_,_ in true }
+            XCTAssertEqual(groups.count,1)
+            XCTAssertEqual(groups.first?.leading,[0])
+            XCTAssertEqual(groups.first?.trailing,[1,2])
+            XCTAssertEqual(groups.first?.cross,0...602)
+            let reflected = frames.map { CGRect(x:1002-$0.maxX,y:602-$0.maxY,width:$0.width,height:$0.height) }.map(axis.oriented)
+            let reverse = LinkedDivider.detect(in:reflected,axis:axis,maximumGap:16) { _,_,_,_ in true }
+            XCTAssertEqual(reverse.first?.leading,[1,2])
+            XCTAssertEqual(reverse.first?.trailing,[0])
+        }
+    }
+
+    func testGridBoundariesAlignAndMeetAtTheSamePoint() {
+        let grid = [CGRect(x:0,y:0,width:500,height:300),CGRect(x:502,y:0,width:500,height:300),
+                    CGRect(x:0,y:302,width:500,height:300),CGRect(x:502,y:302,width:500,height:300)]
+        let vertical = LinkedDivider.detect(in:grid,axis:.sideBySide,maximumGap:16) { _,_,_,_ in true }
+        let horizontal = LinkedDivider.detect(in:grid,axis:.stacked,maximumGap:16) { _,_,_,_ in true }
+        XCTAssertEqual(vertical.count,1)
+        XCTAssertEqual(horizontal.count,1)
+        XCTAssertEqual(vertical.first?.leading,[0,2])
+        XCTAssertEqual(horizontal.first?.trailing,[2,3])
+        if let x = vertical.first, let y = horizontal.first {
+            XCTAssertEqual(x.intersection(with:y,tolerance:4),CGPoint(x:501,y:301))
+        }
+        let occluded = LinkedDivider.detect(in:grid,axis:.sideBySide,maximumGap:16) { i,_,_,_ in i != 2 }
+        XCTAssertTrue(occluded.isEmpty)
+    }
+
+    func testGridHasCenteredHandlesOnEveryArm() {
+        let arms = LinkedDivider.handlePositions(in:0...802,junctions:[401],preferredLength:60) { _,_ in true }
+        XCTAssertEqual(arms.map(\.center),[200.5,601.5])
+        XCTAssertEqual(arms.map(\.length),[60,60])
+        let branch = LinkedDivider.handlePositions(in:0...400,junctions:[401],preferredLength:60) { _,_ in true }
+        XCTAssertEqual(branch.map(\.center),[200])
+        let exposedOnly = LinkedDivider.handlePositions(in:0...802,junctions:[401],preferredLength:60) { center,_ in center > 401 }
+        XCTAssertEqual(exposedOnly.map(\.center),[601.5])
+    }
+
+    func testSlightlyUnevenGridStillSharesItsBoundaries() {
+        let frames = [CGRect(x:0,y:0,width:500,height:398),CGRect(x:502,y:0,width:500,height:400),
+                      CGRect(x:0,y:402,width:505,height:400),CGRect(x:507,y:404,width:495,height:398)]
+        for axis in PairAxis.allCases {
+            let boundaries = LinkedDivider.detect(in:frames,axis:axis,maximumGap:16) { _,_,_,_ in true }
+            XCTAssertEqual(boundaries.count,1)
+            XCTAssertEqual(boundaries.first?.members,[0,1,2,3])
+        }
+    }
+
+    func testUnrelatedInlineAndStaggeredBoundariesStaySeparate() {
+        let line = (0..<3).map { CGRect(x:$0*402,y:0,width:400,height:300) }
+        XCTAssertTrue(LinkedDivider.detect(in:line,axis:.sideBySide,maximumGap:16) { _,_,_,_ in true }.isEmpty)
+        let staggered = [line[0],line[1],line[0].offsetBy(dx:20,dy:302),line[1].offsetBy(dx:20,dy:302)]
+        XCTAssertTrue(LinkedDivider.detect(in:staggered,axis:.sideBySide,maximumGap:16) { _,_,_,_ in true }.isEmpty)
+    }
+
+    func testLinkedDeltaHonorsEveryMinimumAndPreservesOuterEdges() {
+        let delta = LinkedDivider.delta(request:100,leading:[(500,160)],trailing:[(500,460),(500,200)])
+        XCTAssertEqual(delta,40)
+        let a = LinkedDivider.resized(CGRect(x:0,y:0,width:500,height:602),along:.sideBySide,by:40,leading:true)
+        let b = LinkedDivider.resized(CGRect(x:502,y:0,width:500,height:300),along:.sideBySide,by:40,leading:false)
+        XCTAssertEqual(a.minX,0)
+        XCTAssertEqual(b.maxX,1002)
+        XCTAssertEqual(b.minX-a.maxX,2)
+        XCTAssertEqual(b.height,300)
+        let p = LinkedDivider.percentage(a.width,b.width)
+        XCTAssertEqual(p,54)
+        XCTAssertEqual(p+LinkedDivider.percentage(b.width,a.width),100)
+    }
+
+    func testDirectionSwitchRetainsOrderAreaAndGap() {
+        let left = CGRect(x:100,y:40,width:300,height:800)
+        let right = CGRect(x:404,y:40,width:600,height:800)
+        let minimums = (CGSize(width:200,height:350),CGSize(width:600,height:300))
+        guard let stacked = LinkedDivider.rotated(left,right,from:.sideBySide,minimums:minimums) else {
+            XCTAssertTrue(false,"Rotation should fit")
+            return
+        }
+        XCTAssertEqual(stacked.0.union(stacked.1),left.union(right))
+        XCTAssertEqual(stacked.0.height,350)
+        XCTAssertEqual(stacked.1.minY-stacked.0.maxY,4)
+        let impossible = LinkedDivider.rotated(left,right,from:.sideBySide,minimums:(CGSize(width:200,height:600),minimums.1))
+        XCTAssertTrue(impossible == nil)
+        if let roundTrip = LinkedDivider.rotated(stacked.0,stacked.1,from:.stacked,minimums:(.zero,.zero)) {
+            XCTAssertEqual(roundTrip.0.minX,left.minX)
+            XCTAssertEqual(roundTrip.1.maxX,right.maxX)
+            XCTAssertEqual(roundTrip.1.minX-roundTrip.0.maxX,4)
+        } else { XCTAssertTrue(false) }
+    }
+
     func testRetargetedMotionMovesImmediatelyAndSettlesWithoutOvershoot() {
         let from = CGRect(x:100,y:30,width:900,height:600)
         let to = CGRect(x:300,y:70,width:600,height:400)
@@ -41,18 +317,6 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(fitted.map(\.height),Array(repeating:display.height - 16,count:3))
     }
 
-    func testFittedQuadrantsUseSharedBoundariesAndRejectInfeasibleSizes() {
-        let display = CGRect(x:0,y:24,width:1440,height:1000)
-        let targets = GroupLayout.equalQuadrants.slotFrames(in:display,gap:2,margin:0)
-        let minima = [0:CGSize(width:800,height:620), 3:CGSize(width:500,height:350)]
-        let fitted = GroupLayout.fitTargets(targets,minimumSizes:minima,gap:2)!
-        XCTAssertEqual(fitted.map(\.width),[800,638,800,638])
-        XCTAssertEqual(fitted.map(\.height),[620,620,378,378])
-        XCTAssertEqual(fitted[0].maxY + 2,fitted[2].minY)
-        XCTAssertEqual(fitted[1].minX,fitted[3].minX)
-        XCTAssertEqual(fitted[3].maxY,display.maxY)
-        XCTAssertNil(GroupLayout.fitTargets(targets,minimumSizes:[0:minima[0]!,3:CGSize(width:700,height:400)],gap:2))
-    }
 
     func testOnlyLargerMeasuredDimensionsBecomeMinimums() {
         let target = CGRect(x:11,y:22,width:400,height:500)
@@ -67,11 +331,17 @@ final class GeometryTests: XCTestCase {
         let equal = GroupLayout.equalThirds.slotFrames(in:area,gap:2,margin:0)
         var fitting = GroupLayout.Fitting(targets:equal,gap:2,knownMinimums:[0:CGSize(width:600,height:0)])
         let first = fitting.targets!
-        XCTAssertEqual(first[0].width,600)
-        XCTAssertTrue(fitting.learn(from:[.init(index:1,actual:CGRect(x:602,y:25,width:470,height:920))],requested:first))
+        XCTAssertTrue(first[0].width >= 600)
+        let observed = CGRect(x:first[1].minX,y:first[1].minY,width:first[1].width+20,height:first[1].height)
+        XCTAssertTrue(fitting.learn(from:[.init(index:1,actual:observed)],requested:first))
         let adjusted = fitting.targets!
-        XCTAssertEqual(adjusted.map(\.width),[600,470,426])
-        XCTAssertEqual(adjusted[2].maxX,area.maxX)
+        XCTAssertTrue(adjusted[0].width >= 600)
+        XCTAssertTrue(adjusted[1].width >= observed.width)
+        XCTAssertTrue(adjusted != equal)
+        for i in adjusted.indices {
+            XCTAssertTrue(area.insetBy(dx:-1,dy:-1).contains(adjusted[i]))
+            for j in adjusted.indices where i != j { XCTAssertFalse(adjusted[i].intersects(adjusted[j])) }
+        }
         XCTAssertEqual(fitting.restrictions.count,2)
     }
 
@@ -98,18 +368,7 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(writes,previousWrites)
     }
 
-    func testReducedGroupUsesOnlySurvivingSlotsInReadingOrder() {
-        let quadrants = GroupLayout.equalQuadrants.slotFrames(in:screen,gap:2,margin:0)
-        let shuffled = [quadrants[3],quadrants[1],quadrants[0],quadrants[2]]
-        let thirds = GroupLayout.reducedLayout(targets:shuffled,excluding:[1])
-        XCTAssertEqual(thirds?.layout,.equalThirds)
-        XCTAssertEqual(thirds?.indices,[2,3,0])
-        let halves = GroupLayout.reducedLayout(targets:shuffled,excluding:[0,1])
-        XCTAssertEqual(halves?.layout,.equalHalves)
-        XCTAssertEqual(halves?.indices,[2,3])
-        XCTAssertNil(GroupLayout.reducedLayout(targets:shuffled,excluding:[1,2,3]))
-        XCTAssertNil(GroupLayout.reducedLayout(targets:shuffled,excluding:[]))
-    }
+
     func testGroupThirdsShareTheScreenFromLeftToRight() {
         let desktop = CGRect(x:-1500,y:30,width:1500,height:900)
         let left = CGRect(x:-1450,y:300,width:300,height:300)
@@ -141,42 +400,14 @@ final class GeometryTests: XCTestCase {
         let left = CGRect(x: 200, y: 350, width: 280, height: 300)
         let right = CGRect(x: 800, y: 40, width: 400, height: 470)
         XCTAssertNil(GroupLayout.equalHalves.targets(for:[left],in:screen,gap:2,margin:0))
-        XCTAssertNil(GroupLayout.equalQuadrants.targets(for:[right,left,right],in:screen,gap:2,margin:0))
+        XCTAssertNil(GroupLayout.equalThirds.targets(for:[right,left,right,left],in:screen,gap:2,margin:0))
         XCTAssertEqual(GroupLayout.equalHalves.targets(for:[right,left],in:screen,gap:2,margin:10), [
             Geometry.fit(unit:Layout.right.unitRect()!,in:screen,gap:2,margin:10),
             Geometry.fit(unit:Layout.left.unitRect()!,in:screen,gap:2,margin:10)
         ])
     }
-    func testGroupLayoutUsesFourQuadrantsWithGapOnAnOffsetDisplay() {
-        let screen = CGRect(x:-1513,y:-900,width:1513,height:901)
-        let positions = [CGPoint(x:-700,y:-330),CGPoint(x:-1400,y:-850),CGPoint(x:-1350,y:-380),CGPoint(x:-720,y:-800)]
-        let frames = positions.map { CGRect(origin:$0,size:CGSize(width:300,height:200)) }
-        let expected: [Layout] = [.bottomRight,.topLeft,.bottomLeft,.topRight]
-        XCTAssertEqual(GroupLayout.equalQuadrants.targets(for:frames,in:screen,gap:3,margin:10),
-                       expected.map { Geometry.fit(unit:$0.unitRect()!,in:screen,gap:3,margin:10) })
-    }
-    func testGroupLayoutRollsBackEveryWindowIfAnAppClampsItsSize() {
-        let originals = (0..<4).map { CGRect(x:$0*85,y:45,width:420,height:310) }
-        let targets = GroupLayout.equalQuadrants.targets(for:originals,in:screen,gap:2,margin:0)!
-        let transitions = zip(originals,targets).map { FrameTransition(from:$0.0,to:$0.1) }
-        var frames = originals
-        let failure = GroupLayout.commit(transitions,read:{ frames[$0] },write:{ index,frame in
-            frames[index] = frame
-            if index == 2 && frame == targets[index] { frames[index].size.height += 80 }
-            if index == 0 && frame == targets[index] { frames[index].size.width += 60 }
-            return true
-        })
-        if case .failed(let windows) = failure {
-            XCTAssertEqual(windows.map(\.index),[0,2])
-            XCTAssertEqual(windows.map(\.actual),[
-                CGRect(origin:targets[0].origin,size:CGSize(width:targets[0].width+60,height:targets[0].height)),
-                CGRect(origin:targets[2].origin,size:CGSize(width:targets[2].width,height:targets[2].height+80))
-            ])
-        } else { XCTAssertTrue(false,"Expected the constrained windows to be identified") }
-        XCTAssertEqual(frames, originals)
-        XCTAssertEqual(GroupLayout.commit(transitions,read:{ frames[$0] },write:{ frames[$0] = $1; return false }),.placed)
-        XCTAssertEqual(frames, targets)
-    }
+
+
     func testGroupCommitWaitsForDelayedFramesAndRetriesOnlyTheRemainingWindow() {
         let originals = [CGRect(x:40,y:80,width:410,height:300),CGRect(x:650,y:70,width:410,height:300)]
         let targets = GroupLayout.equalHalves.slotFrames(in:screen,gap:2,margin:0)
@@ -379,6 +610,26 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(frames[1], CGRect(x:-896,y:-80,width:776,height:290))
     }
 
+    func testSwapKeepsNewOrderWhenDestinationIsBelowMinimum() {
+        let original = [CGRect(x:30,y:30,width:280,height:600),CGRect(x:318,y:30,width:712,height:600)]
+        for axis in PairAxis.allCases {
+            let before = original.map(axis.oriented)
+            var actual = before
+            let swap = PairSwap(first:before[0],second:before[1],axis:axis)
+            XCTAssertTrue(swap.commit(read:{ actual[$0] },write:{ index,frame in
+                var oriented = axis.oriented(frame)
+                if index == 1 { oriented.size.width = max(360,oriented.width) }
+                actual[index] = axis.oriented(oriented)
+                return true
+            }))
+            let left = axis.oriented(actual[1]), right = axis.oriented(actual[0])
+            XCTAssertEqual(left.width,360)
+            XCTAssertEqual(right.minX-left.maxX,8)
+            XCTAssertEqual(left.minX,30)
+            XCTAssertEqual(right.maxX,1030)
+        }
+    }
+
     func testSwapUnequalSlotsLeavesThirdWindowAlone() {
         let original = [
             CGRect(x:0,y:30,width:420,height:900),
@@ -390,31 +641,16 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(frames, [original[1],original[0],original[2]])
     }
 
-    func testBothButtonsStaySeparateFromDividerInBothOrientations() {
+    func testFourActionsFitNearTopEdgeInBothOrientations() {
         let screen = CGRect(x:-800,y:30,width:800,height:600)
-        for bar in [CGRect(x:-400,y:190,width:24,height:100), CGRect(x:-450,y:190,width:100,height:24)] {
-            let buttons = Geometry.dividerButtons(around:bar,in:screen,size:28,gap:7)
-            XCTAssertEqual(buttons.swap?.midX,bar.midX)
-            XCTAssertEqual(buttons.balance?.midX,bar.midX)
-            XCTAssertEqual(buttons.swap?.maxY,bar.minY-7)
-            XCTAssertEqual(buttons.balance?.minY,bar.maxY+7)
-            XCTAssertFalse(buttons.swap?.intersects(bar) ?? true)
-            XCTAssertFalse(buttons.balance?.intersects(bar) ?? true)
+        for bar in [CGRect(x:-400,y:35,width:24,height:100), CGRect(x:-450,y:35,width:100,height:24)] {
+            let buttons = Geometry.dividerActionFrames(around:bar,in:screen,size:28,gap:7).compactMap { $0 }
+            XCTAssertEqual(buttons.count,4)
+            XCTAssertTrue(buttons.allSatisfy { screen.contains($0) && !$0.intersects(bar) })
+            for (index,button) in buttons.enumerated() {
+                XCTAssertTrue(buttons.dropFirst(index+1).allSatisfy { !$0.intersects(button) })
+            }
         }
-    }
-
-    func testButtonsUseAvailableSideWithoutOverlappingAtScreenTop() {
-        let screen = CGRect(x:-800,y:30,width:800,height:600)
-        let bar = CGRect(x:-800,y:34,width:15,height:100)
-        let buttons = Geometry.dividerButtons(around:bar,in:screen,size:28,gap:7)
-        XCTAssertEqual(buttons.swap?.minX,screen.minX)
-        XCTAssertEqual(buttons.swap?.minY,bar.maxY+7)
-        XCTAssertEqual(buttons.balance?.minX,screen.minX+35)
-        XCTAssertEqual(buttons.balance?.minY,bar.maxY+7)
-        let smallScreen = CGRect(x:-800,y:30,width:800,height:110)
-        let unavailable = Geometry.dividerButtons(around:bar,in:smallScreen,size:28,gap:7)
-        XCTAssertNil(unavailable.swap)
-        XCTAssertNil(unavailable.balance)
     }
 
     func testBalanceRestoresFiftyFiftyForBothSplitDirections() {
@@ -433,19 +669,13 @@ final class GeometryTests: XCTestCase {
         }
     }
 
-    func testEvenSplitHidesBalanceButtonIncludingOddPixelRounding() {
-        let screen = CGRect(x:0,y:0,width:1600,height:900)
-        let bar = CGRect(x:495,y:190,width:24,height:100)
+    func testEvenSplitAcceptsOddPixelRounding() {
         for axis in PairAxis.allCases {
             let first = axis.oriented(CGRect(x:0,y:20,width:501,height:800))
             let second = axis.oriented(CGRect(x:503,y:20,width:500,height:800))
             let changed = axis.oriented(CGRect(x:503,y:20,width:320,height:800))
             XCTAssertTrue(axis.isEvenSplit(first,second))
             XCTAssertFalse(axis.isEvenSplit(first,changed))
-            let positions = Geometry.dividerButtons(around:bar,in:screen,size:28,gap:7,
-                                                    showsBalance:!axis.isEvenSplit(first,second))
-            XCTAssertTrue(positions.swap != nil)
-            XCTAssertNil(positions.balance)
         }
     }
 

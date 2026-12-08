@@ -103,27 +103,39 @@ public enum Geometry {
         abs(a.minX-b.minX) <= tolerance && abs(a.minY-b.minY) <= tolerance &&
         abs(a.width-b.width) <= tolerance && abs(a.height-b.height) <= tolerance
     }
-    /// Coordinates grow downwards. Keep the controls separate even near a screen edge.
-    public static func dividerButtons(around anchor: CGRect, in bounds: CGRect?, size: CGFloat, gap: CGFloat,
-                                      showsBalance: Bool = true)
-        -> (swap: CGRect?, balance: CGRect?) {
+    /// Places the four actions above, below, left and right. Near a display
+    /// edge the remaining space is used without covering the draggable anchor.
+    public static func dividerActionFrames(around anchor: CGRect, in bounds: CGRect?,
+                                           size: CGFloat, gap: CGFloat) -> [CGRect?] {
         let above = CGRect(x:anchor.midX-size/2,y:anchor.minY-gap-size,width:size,height:size)
         let below = CGRect(x:above.minX,y:anchor.maxY+gap,width:size,height:size)
-        guard let bounds else { return (above,showsBalance ? below : nil) }
-        func fit(_ rect: CGRect) -> CGRect? {
-            let x = min(max(rect.minX,bounds.minX),bounds.maxX-size)
-            let fitted = CGRect(x:x,y:rect.minY,width:size,height:size)
-            return bounds.contains(fitted) ? fitted : nil
+        let left = CGRect(x:anchor.minX-gap-size,y:anchor.midY-size/2,width:size,height:size)
+        let right = CGRect(x:anchor.maxX+gap,y:left.minY,width:size,height:size)
+        let preferred = [above,below,left,right]
+        guard let bounds, bounds.width >= size, bounds.height >= size else { return preferred.map(Optional.some) }
+        var used = [anchor]
+        var result: [CGRect?] = preferred.map { ideal in
+            guard bounds.contains(ideal) else { return nil }
+            used.append(ideal)
+            return ideal
         }
-        let swap = fit(above), balance = fit(below)
-        if !showsBalance { return (swap ?? balance,nil) }
-        if swap != nil && balance != nil { return (swap,balance) }
-        guard let row = swap ?? balance, bounds.width >= 2*size+gap else { return (swap,balance) }
-        // If one side has no room, put the two controls side by side on the other.
-        let x = min(max(anchor.midX-size-gap/2,bounds.minX),bounds.maxX-2*size-gap)
-        return (CGRect(x:x,y:row.minY,width:size,height:size),
-                CGRect(x:x+size+gap,y:row.minY,width:size,height:size))
+        for index in result.indices where result[index] == nil {
+            let ideal = preferred[index]
+            let offsets: [CGFloat] = [-1,0,1,-2,2]
+            let candidates = offsets.flatMap { x in offsets.map { y in
+                clamp(ideal.offsetBy(dx:x*(size+gap),dy:y*(size+gap)),to:bounds)
+            } }
+            let available = candidates.filter { candidate in
+                used.allSatisfy { !candidate.insetBy(dx:-2,dy:-2).intersects($0) }
+            }.min { a,b in
+                hypot(a.midX-ideal.midX,a.midY-ideal.midY) < hypot(b.midX-ideal.midX,b.midY-ideal.midY)
+            }
+            if let available { used.append(available) }
+            result[index] = available
+        }
+        return result
     }
+
     public static func isPair(left: CGRect, right: CGRect, maximumGap: CGFloat = 32) -> Bool {
         PairAxis.sideBySide.isAdjacent(left,right,maximumGap:maximumGap)
     }

@@ -6,7 +6,7 @@ import TwinSnapCore
 typealias WindowLayout = TwinSnapCore.Layout
 
 extension GroupLayout {
-    var numberedCommand: String { "group\(windowCount)" }
+    var numberedCommand: String { self == .tiledThirds ? "group3T" : "group\(windowCount)" }
     init?(command: String) {
         guard let layout = Self.allCases.first(where:{ $0.numberedCommand == command }) else { return nil }
         self = layout
@@ -42,10 +42,14 @@ struct Shortcut: Codable, Equatable {
         }
         values[WindowLayout.nextDisplay.rawValue] = Shortcut(key: 124, modifiers: base | UInt32(cmdKey))
         values[WindowLayout.previousDisplay.rawValue] = Shortcut(key: 123, modifiers: base | UInt32(cmdKey))
-        for (layout, key) in zip(GroupLayout.allCases, [kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4]) {
+        for (layout, key) in zip([GroupLayout.equalHalves,.equalThirds], [kVK_ANSI_2, kVK_ANSI_3]) {
             values[layout.numberedCommand] = Shortcut(key: UInt32(key), modifiers: base)
         }
+        values[GroupLayout.tiledThirds.numberedCommand] = Shortcut(key:UInt32(kVK_ANSI_C),modifiers:base)
         return values
+    }
+    var isReservedForUndo: Bool {
+        key == UInt32(kVK_ANSI_Z) && (modifiers == UInt32(cmdKey) || modifiers == UInt32(cmdKey | shiftKey))
     }
     static func from(_ event: NSEvent) -> Shortcut {
         var m: UInt32 = 0
@@ -155,6 +159,26 @@ struct Preferences: Codable, Equatable {
     var linkedResize = true
     var greenButton = true
     var restoreOnDrag = true
+    private var ratioVisible: Bool?
+    private var linkedGroups: Bool?
+    private var showJunction: Bool?
+    private var undoLimit: Int?
+    var splitRatioVisible: Bool {
+        get { ratioVisible ?? true }
+        set { ratioVisible = newValue }
+    }
+    var multiWindowResize: Bool {
+        get { linkedGroups ?? true }
+        set { linkedGroups = newValue }
+    }
+    var junctionVisible: Bool {
+        get { showJunction ?? true }
+        set { showJunction = newValue }
+    }
+    var undoHistoryLimit: Int {
+        get { min(max(undoLimit ?? 10,1),50) }
+        set { undoLimit = newValue }
+    }
     var showMenuIcon = true
     var portraitThirds = true
     var gap = 2.0
@@ -178,6 +202,7 @@ struct Preferences: Codable, Equatable {
     private var groupConstraintChoice: GroupConstraintPolicy?
     private var numberedGroupShortcutsMigrated: Bool?
     private var centerDefaultRemoved: Bool?
+    private var tGroupShortcutMigrated: Bool?
     var groupAutoApplyEnabled: Bool {
         get { groupAutoApply ?? true }
         set { groupAutoApply = newValue }
@@ -200,6 +225,9 @@ struct Preferences: Codable, Equatable {
     mutating func sanitize() {
         func bounded(_ n: Double, _ low: Double, _ high: Double, _ fallback: Double) -> Double { n.isFinite ? min(max(n, low), high) : fallback }
         let defaults = Preferences()
+        shortcuts.removeValue(forKey:"group4")
+        shortcuts.removeValue(forKey:"equalQuadrants")
+        zoneCommands = zoneCommands.filter { $0.value != "group4" }
         gap = bounded(gap,0,40,defaults.gap); margin = bounded(margin,0,80,defaults.margin)
         for layout in GroupLayout.allCases { shortcuts.removeValue(forKey:layout.rawValue) }
         if numberedGroupShortcutsMigrated != true {
@@ -211,6 +239,13 @@ struct Preferences: Codable, Equatable {
             }
             numberedGroupShortcutsMigrated = true
         }
+        if tGroupShortcutMigrated != true {
+            let id = GroupLayout.tiledThirds.numberedCommand
+            if let shortcut = defaults.shortcuts[id], shortcuts[id] == nil, !shortcuts.values.contains(shortcut) {
+                shortcuts[id] = shortcut
+            }
+            tGroupShortcutMigrated = true
+        }
         if centerDefaultRemoved != true {
             let center = WindowLayout.center.rawValue
             if shortcuts[center] == Shortcut(key:UInt32(kVK_Space),modifiers:Shortcut.base) {
@@ -221,6 +256,9 @@ struct Preferences: Codable, Equatable {
         edgeThreshold = bounded(edgeThreshold,4,40,14); snapDelay = bounded(snapDelay,0,1,0.18)
         handleWidth = bounded(handleWidth,8,30,defaults.handleWidth); handleHeight = bounded(handleHeight,50,240,defaults.handleHeight)
         previewOpacity = bounded(previewOpacity,0.05,0.6,defaults.previewOpacity)
+        if shortcuts[WindowManager.undoCommand]?.isReservedForUndo == true {
+            shortcuts.removeValue(forKey:WindowManager.undoCommand)
+        }
         motionOverrides?.sanitize()
         customLayouts = customLayouts.filter(\.isValid)
         var ids = Set<String>(); customLayouts = customLayouts.filter { ids.insert($0.id).inserted }

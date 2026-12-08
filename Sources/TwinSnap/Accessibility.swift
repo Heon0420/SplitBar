@@ -22,12 +22,73 @@ func axSize(_ element: AXUIElement) -> CGSize? {
     return AXValueGetValue(value as! AXValue, .cgSize, &s) ? s : nil
 }
 func axFrame(_ element: AXUIElement) -> CGRect? {
-    guard let p = axPoint(element), let s = axSize(element) else { return nil }
-    return CGRect(origin: p, size: s)
+    var values: CFArray?
+    let names = [kAXPositionAttribute,kAXSizeAttribute] as CFArray
+    if AXUIElementCopyMultipleAttributeValues(element,names,[],&values) == .success,
+       let pair = values as? [AnyObject], pair.count == 2,
+       CFGetTypeID(pair[0]) == AXValueGetTypeID(), CFGetTypeID(pair[1]) == AXValueGetTypeID() {
+        var position = CGPoint.zero, size = CGSize.zero
+        if AXValueGetValue(pair[0] as! AXValue,.cgPoint,&position),
+           AXValueGetValue(pair[1] as! AXValue,.cgSize,&size) { return CGRect(origin:position,size:size) }
+    }
+    guard let position = axPoint(element), let size = axSize(element) else { return nil }
+    return CGRect(origin:position,size:size)
 }
 func axSettable(_ element: AXUIElement, _ name: String) -> Bool {
     var flag = DarwinBoolean(false)
     return AXUIElementIsAttributeSettable(element, name as CFString, &flag) == .success && flag.boolValue
+}
+
+/// Keep overlapping operations in one app from re-enabling AppKit's AX frame
+/// animations while another resize is still in progress.
+final class AXGeometrySession {
+    private struct Entry {
+        let root: AXUIElement
+        var users: Int
+        let enhanced: Bool
+    }
+    private static let lock = NSLock()
+    private static var entries: [pid_t:Entry] = [:]
+    private var pids: [pid_t]
+
+    init(pids: [pid_t]) {
+        self.pids = Array(Set(pids)).sorted()
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        for pid in self.pids {
+            if var entry = Self.entries[pid] {
+                entry.users += 1
+                Self.entries[pid] = entry
+                continue
+            }
+            let root = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(root,0.12)
+            let enhanced = (axValue(root,"AXEnhancedUserInterface") as? Bool) == true
+            if enhanced {
+                // Safari can apply this write while returning notImplemented.
+                _ = AXUIElementSetAttributeValue(root,"AXEnhancedUserInterface" as CFString,kCFBooleanFalse)
+            }
+            Self.entries[pid] = Entry(root:root,users:1,enhanced:enhanced)
+        }
+    }
+
+    func close() {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        for pid in pids {
+            guard var entry = Self.entries[pid] else { continue }
+            entry.users -= 1
+            if entry.users == 0 {
+                if entry.enhanced {
+                    _ = AXUIElementSetAttributeValue(entry.root,"AXEnhancedUserInterface" as CFString,kCFBooleanTrue)
+                }
+                Self.entries.removeValue(forKey:pid)
+            } else { Self.entries[pid] = entry }
+        }
+        pids.removeAll()
+    }
+
+    deinit { close() }
 }
 
 final class ManagedWindow: Identifiable {
@@ -38,6 +99,7 @@ final class ManagedWindow: Identifiable {
     var originalFrame: CGRect?
     var lastSnappedFrame: CGRect?
     var observedMinimum = CGSize.zero
+    var windowServerID: CGWindowID?
 
     var appName: String { NSRunningApplication(processIdentifier:pid)?.localizedName ?? bundleID }
 
@@ -66,21 +128,27 @@ final class ManagedWindow: Identifiable {
         return axSettable(element, kAXPositionAttribute) && axSettable(element, kAXSizeAttribute)
     }
     @discardableResult func setPosition(_ position: CGPoint) -> Bool {
+        let session = AXGeometrySession(pids:[pid])
+        defer { session.close() }
         var position = position
         guard let value = AXValueCreate(.cgPoint, &position) else { return false }
         return AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value) == .success
     }
     @discardableResult func setSize(_ size: CGSize) -> Bool {
+        let session = AXGeometrySession(pids:[pid])
+        defer { session.close() }
         var size = size
         guard let value = AXValueCreate(.cgSize, &size) else { return false }
         let result = AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, value)
         if result == .success { return true }
-        // Native Gemini reports AXAttributeUnsupported after applying the requested width.
+        // Native Gemini reports AXAttributeUnsupported even when the requested size was applied.
         guard result == .attributeUnsupported, bundleID == "com.google.GeminiMacOS",
               let actual = axSize(element) else { return false }
-        return abs(actual.width - size.width) <= 1
+        return abs(actual.width - size.width) <= 1 && abs(actual.height - size.height) <= 1
     }
     @discardableResult func setFrame(_ target: CGRect) -> Bool {
+        let session = AXGeometrySession(pids:[pid])
+        defer { session.close() }
         guard target.width.isFinite, target.height.isFinite, target.minX.isFinite, target.minY.isFinite,
               target.width > 0, target.height > 0 else { return false }
         // Moving before and after sizing handles apps that clamp to their current display.
@@ -146,11 +214,13 @@ final class Accessibility {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
     }
-    func wrap(_ element: AXUIElement) -> ManagedWindow? {
+    func wrap(_ element: AXUIElement, recheck: Bool = false) -> ManagedWindow? {
         var pid: pid_t = 0; AXUIElementGetPid(element, &pid)
         guard pid != getpid(), let app = NSRunningApplication(processIdentifier: pid),
               let bundle = app.bundleIdentifier, !Settings.shared.values.ignoredApps.contains(bundle) else { return nil }
-        if let existing = registry.first(where: { $0.pid == pid && CFEqual($0.element, element) }) { return existing }
+        if let existing = registry.first(where: { $0.pid == pid && CFEqual($0.element, element) }) {
+            return !recheck || existing.isUsable ? existing : nil
+        }
         let w = ManagedWindow(element, pid: pid, bundleID: bundle)
         guard w.isUsable else { return nil }
         registry.append(w)
@@ -160,8 +230,10 @@ final class Accessibility {
         guard Self.trusted, let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid() else { return nil }
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.12)
-        guard let element = axElement(axValue(root, kAXFocusedWindowAttribute)) else { return nil }
-        return wrap(element)
+        if let focused = axElement(axValue(root,kAXFocusedWindowAttribute)) { return wrap(focused) }
+        if let main = axElement(axValue(root,kAXMainWindowAttribute)) { return wrap(main) }
+        let visible = VisibleWindow.list().filter { $0.pid == app.processIdentifier }
+        return visibleWindows(visible,forPlacement:true).first?.window
     }
     func at(_ point: CGPoint) -> (ManagedWindow, AXUIElement)? {
         guard Self.trusted else { return nil }
@@ -181,27 +253,40 @@ final class Accessibility {
         for (pid, visible) in windowsByPID {
             guard let app = NSRunningApplication(processIdentifier: pid), !app.isHidden,
                   !Settings.shared.values.ignoredApps.contains(app.bundleIdentifier ?? "") else { continue }
-            let webApp = app.bundleIdentifier?.hasPrefix("com.apple.Safari.WebApp.") == true
             let root = AXUIElementCreateApplication(pid)
-            AXUIElementSetMessagingTimeout(root, forPlacement && webApp ? 0.25 : 0.08)
+            AXUIElementSetMessagingTimeout(root, forPlacement ? 0.25 : 0.12)
             var windows = axValue(root,kAXWindowsAttribute) as? [AXUIElement] ?? []
-            if webApp, forPlacement || windows.isEmpty {
+            if windows.isEmpty || (forPlacement && windows.count < visible.count) {
                 for attribute in [kAXMainWindowAttribute,kAXFocusedWindowAttribute] {
                     if let window = axElement(axValue(root,attribute)),
                        !windows.contains(where:{ CFEqual($0,window) }) { windows.append(window) }
                 }
             }
+            // During a Safari transition AXWindows can briefly omit a window that
+            // WindowServer still shows. Only reuse an element previously matched to this ID.
+            if windows.count < visible.count {
+                let visibleIDs = Set(visible.map(\.id))
+                for known in registry where known.pid == pid {
+                    if let id = known.windowServerID, visibleIDs.contains(id),
+                       !windows.contains(where: { CFEqual($0,known.element) }) { windows.append(known.element) }
+                }
+            }
+            var unmatched = visible
             for element in windows {
-                guard let w = wrap(element), w.isUsable, let frame = w.frame else { continue }
+                guard let w = wrap(element,recheck:true), let frame = w.frame else { continue }
                 checkedFrames.insert(w.id)
-                guard visible.contains(where: { Geometry.approximately($0.rect, frame, tolerance: 5) }) else { continue }
-                result.append((w, frame))
+                let match = unmatched.firstIndex { $0.id == w.windowServerID }
+                    ?? unmatched.firstIndex { Geometry.approximately($0.rect,frame,tolerance:5) }
+                guard let match else { continue }
+                let onscreen = unmatched.remove(at:match)
+                w.windowServerID = onscreen.id
+                result.append((w,frame))
             }
         }
         // Bound retained restore history; AX equality, not window titles, identifies windows.
         registry.removeAll {
             NSRunningApplication(processIdentifier: $0.pid)?.isTerminated != false ||
-                (!checkedFrames.contains($0.id) && $0.frame == nil)
+                (windowsByPID[$0.pid] != nil && !checkedFrames.contains($0.id) && $0.frame == nil)
         }
         return result
     }

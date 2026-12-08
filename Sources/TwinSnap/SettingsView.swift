@@ -43,6 +43,12 @@ struct SettingsView: View {
                     Text(L10n.text("두 창의 경계를, 하나의 손잡이로.")).foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button { updater.checkForUpdates(nil) } label: {
+                    Image(systemName:"arrow.triangle.2.circlepath")
+                }
+                .help(L10n.text("지금 업데이트 확인…"))
+                .accessibilityLabel(L10n.text("지금 업데이트 확인…"))
+                .disabled(!canCheck)
                 Label(trusted ? L10n.text("권한 허용됨") : L10n.text("권한 필요"),systemImage: trusted ? "checkmark.shield.fill" : "lock.shield")
                     .foregroundStyle(trusted ? .green : .orange)
                 if !trusted { Button(L10n.text("권한 설정")) { Accessibility.request() } }
@@ -113,6 +119,7 @@ struct SettingsView: View {
         .environment(\.locale, Locale(identifier:settings.values.appLanguage.rawValue))
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("SplitBarPreviewTab"))) { note in if let index = note.object as? Int { tab = index } }
         .onReceive(Timer.publish(every: 1,on: .main,in: .common).autoconnect()) { _ in trusted = Accessibility.trusted }
+        .onReceive(updater.updater.publisher(for: \.canCheckForUpdates)) { canCheck = $0 }
         .sheet(item: Binding(get: { recording.map { RecordingID(id:$0) } },set: { recording = $0?.id })) { item in
             RecordSheet(command: item.id,finish: { shortcut in
                 if let shortcut { settings.values.shortcuts[item.id] = shortcut }
@@ -162,6 +169,19 @@ struct SettingsView: View {
             }
             Section(L10n.text("동작")) {
                 Toggle(L10n.text("가운데 손잡이로 두 창 함께 조절"),isOn: b(\.linkedResize))
+                Toggle(L10n.text("드래그 중 분할 비율 표시"),isOn:b(\.splitRatioVisible))
+                    .disabled(!settings.values.linkedResize)
+                Toggle(L10n.text("여러 창 연동 조절"),isOn:b(\.multiWindowResize))
+                    .disabled(!settings.values.linkedResize)
+                Toggle(L10n.text("분할 교차점 표시"),isOn:b(\.junctionVisible))
+                    .disabled(!settings.values.linkedResize || !settings.values.multiWindowResize)
+                LabeledContent(L10n.text("저장할 배치 이력")) {
+                    HStack(spacing:8) {
+                        Text(settings.values.undoHistoryLimit.formatted()).monospacedDigit()
+                        Stepper(L10n.text("저장할 배치 이력"),value:b(\.undoHistoryLimit),in:1...50)
+                            .labelsHidden()
+                    }
+                }
                 Toggle(L10n.text("화면 가장자리로 드래그하여 배치"),isOn: b(\.snapping))
                 Toggle(L10n.text("배치된 창을 끌어내면 원래 크기로 복원"),isOn: b(\.restoreOnDrag))
                 Toggle(L10n.text("세로 화면에서는 3분할 / 6분할 방향 자동 전환"),isOn: b(\.portraitThirds))
@@ -247,7 +267,7 @@ struct SettingsView: View {
                 Text(L10n.text("다른 앱과 충돌: ") + settings.shortcutConflicts.joined(separator: ", ")).font(.caption).foregroundStyle(.orange).lineLimit(3)
             }
             List {
-                ForEach(commands + GroupLayout.allCases.map { ($0.numberedCommand, $0.title) },id: \.0) { id,title in
+                ForEach(commands + GroupLayout.allCases.map { ($0.numberedCommand, $0.title) } + [(WindowManager.undoCommand,L10n.text("이전 배치 복원"))],id: \.0) { id,title in
                     HStack {
                         Text(title); Spacer()
                         Button(settings.values.shortcuts[id]?.label ?? L10n.text("지정…")) { recorderState(true); recording = id }.frame(width: 130)
@@ -329,8 +349,7 @@ struct SettingsView: View {
                 .onReceive(updater.updater.publisher(for: \.automaticallyChecksForUpdates)) { autoChecks = $0 }
                 Button(L10n.text("지금 업데이트 확인…")) { updater.checkForUpdates(nil) }
                     .disabled(!canCheck)
-                    .onReceive(updater.updater.publisher(for: \.canCheckForUpdates)) { canCheck = $0 }
-            }
+                }
             Section(L10n.text("설정 파일 동기화")) {
                 Text(L10n.text("iCloud Drive의 폴더를 선택하면 macOS가 설정 파일을 다른 Mac에도 동기화합니다. 다른 Mac의 SplitBar에서도 같은 폴더를 선택하세요. 마지막으로 저장된 파일을 사용합니다."))
                 Text(settings.syncFolder?.path ?? L10n.text("동기화 사용 안 함")).font(.caption).textSelection(.enabled)
@@ -341,7 +360,7 @@ struct SettingsView: View {
                 Text(L10n.text("로그인 시작과 권한은 Mac마다 설정합니다. iCloud 계정 연결이나 저장 공간은 macOS에서 관리됩니다.")).font(.caption).foregroundStyle(.secondary)
             }
             Section(L10n.text("사용 도움말")) {
-                Text(L10n.text("1. 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 SplitBar 허용\n2. 단축키나 메뉴로 창을 좌우 또는 상하로 배치\n3. 세로 손잡이는 좌우로, 가로 손잡이는 상하로 드래그. Option을 누르면 10% 단위로 조절\n4. 손잡이를 클릭한 뒤 위에 나타나는 화살표 버튼으로 두 창의 자리 바꾸기"))
+                Text(L10n.text("1. 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 SplitBar 허용\n2. 단축키나 메뉴로 창을 좌우 또는 상하로 배치\n3. 세로 손잡이는 좌우로, 가로 손잡이는 상하로 드래그. Option을 누르면 비율 스냅을 일시 해제\n4. 손잡이를 클릭한 뒤 위에 나타나는 화살표 버튼으로 두 창의 자리 바꾸기"))
                 Button(L10n.text("손쉬운 사용 설정 열기")) { openAccessibility() }
                 Button(L10n.text("설정 파일 보기")) { NSWorkspace.shared.activateFileViewerSelecting([settings.file]) }
             }
@@ -391,6 +410,11 @@ struct RecordSheet: View {
             KeyCapture { event in
                 let key = Shortcut.from(event)
                 guard key.modifiers & UInt32(cmdKey | controlKey | optionKey) != 0 else { return }
+                if command == WindowManager.undoCommand && key.isReservedForUndo {
+                    candidate = nil
+                    note = L10n.text("⌘Z 및 ⇧⌘Z는 다른 앱의 실행 취소와 다시 실행에 사용됩니다.")
+                    return
+                }
                 candidate = key
                 let conflicts = Settings.shared.values.shortcuts.filter { $0.key != command && $0.value == key }
                 note = conflicts.isEmpty ? L10n.text("이 조합을 저장합니다.") : L10n.text("이미 다른 명령에 지정되어 있습니다. 다른 조합을 선택해 주세요.")

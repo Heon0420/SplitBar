@@ -1,6 +1,15 @@
 import CoreGraphics
 import Foundation
 
+/// An unchanged read can be a delayed AX reply or a rejected request. A
+/// minimum needs positive evidence that the app shrank to an intermediate size.
+public enum ResizeEvidence {
+    public static func minimum(requested: CGFloat, before: CGFloat, actual: CGFloat) -> CGFloat? {
+        guard actual > requested+2, actual < before-1 else { return nil }
+        return actual
+    }
+}
+
 public enum PairTransaction {
     public struct Limits {
         public var leading: CGFloat
@@ -29,7 +38,7 @@ public enum PairTransaction {
     }
 
     public static func apply(outer: CGRect, divider: CGFloat, gap: CGFloat, leftMin: CGFloat, rightMin: CGFloat,
-                             axis: PairAxis, limits: inout Limits, read: (Int) -> CGRect?, write: (Int, CGRect) -> Bool,
+                             axis: PairAxis, limits: inout Limits, previous: (CGRect, CGRect)? = nil, read: (Int) -> CGRect?, write: (Int, CGRect) -> Bool,
                              shrink: ((Int, CGSize) -> Void)? = nil) -> Bool {
         let readOriented: (Int) -> CGRect? = { read($0).map(axis.oriented) }
         let writeOriented: (Int, CGRect) -> Bool = { write($0, axis.oriented($1)) }
@@ -37,14 +46,16 @@ public enum PairTransaction {
             { (index: Int, frame: CGRect) in operation(index,axis.oriented(frame).size) }
         }
         return resize(outer: axis.oriented(outer), divider: divider, gap: gap,
-                      leftMin: leftMin, rightMin: rightMin, limits:&limits,read:readOriented,write:writeOriented,shrink:shrinkOriented)
+                      leftMin: leftMin, rightMin: rightMin, limits:&limits,previous:previous.map { (axis.oriented($0.0),axis.oriented($0.1)) },read:readOriented,write:writeOriented,shrink:shrinkOriented)
     }
 
     private static func resize(outer: CGRect, divider: CGFloat, gap: CGFloat, leftMin: CGFloat, rightMin: CGFloat,
-                               limits: inout Limits, read: (Int) -> CGRect?, write: (Int, CGRect) -> Bool,
+                               limits: inout Limits, previous: (CGRect,CGRect)?, read: (Int) -> CGRect?, write: (Int, CGRect) -> Bool,
                                shrink: ((Int, CGRect) -> Void)?) -> Bool {
-        guard let oldLeft = read(0), let oldRight = read(1) else { return false }
+        guard let oldLeft = previous?.0 ?? read(0), let oldRight = previous?.1 ?? read(1) else { return false }
         let originals = [oldLeft,oldRight]
+        var current = originals
+        var touched = Set<Int>()
         for _ in 0..<3 {
             guard var frames = Geometry.pairFrames(outer:outer,divider:divider,gap:gap,
                                                     leftMin:max(leftMin,limits.leading),rightMin:max(rightMin,limits.trailing)) else { break }
@@ -54,30 +65,49 @@ public enum PairTransaction {
             frames.1.origin.y = oldRight.minY
             frames.1.size.height = oldRight.height
             let targets = [frames.0,frames.1]
-            guard let left = read(0), let right = read(1) else { break }
-            let current = [left,right]
-            let first = targets[0].width < left.width ? 0 : 1
-            let second = 1 - first
-            if !Geometry.approximately(current[first],targets[first],tolerance:0.5) {
-                // A size-only request lets us learn the limit before moving either edge.
-                if let shrink, targets[first].width < current[first].width - 0.5 {
-                    shrink(first,targets[first])
-                } else if !write(first,targets[first]) { break }
-                guard let actual = read(first) else { break }
-                if actual.width > targets[first].width + 2 {
-                    if first == 0 { limits.leading = max(limits.leading,actual.width) }
-                    else { limits.trailing = max(limits.trailing,actual.width) }
-                    continue
+            let first = targets[0].width < current[0].width ? 0 : 1
+            let second = 1-first
+            let target = targets[first]
+            if !Geometry.approximately(current[first],target,tolerance:1) {
+                let previous = current[first]
+                touched.insert(first)
+                let probe = target.width < previous.width-0.5 ? shrink : nil
+                if let probe { probe(first,target) }
+                else { _ = write(first,target) }
+                guard var actual = read(first) else { break }
+                if actual.width > target.width+2 {
+                    let initial = ResizeEvidence.minimum(requested:target.width,before:previous.width,actual:actual.width)
+                    if let probe, initial != nil { probe(first,target) }
+                    else { _ = write(first,target) }
+                    guard let reply = read(first) else { break }
+                    actual = reply
+                    current[first] = actual
+                    if let initial, abs(actual.width-initial) <= 1,
+                       let minimum = ResizeEvidence.minimum(requested:target.width,before:previous.width,actual:actual.width) {
+                        if first == 0 { limits.leading = max(limits.leading,minimum) }
+                        else { limits.trailing = max(limits.trailing,minimum) }
+                        continue
+                    }
+                    guard abs(actual.width-target.width) <= 2 else { break }
                 }
-                if !Geometry.approximately(actual,targets[first],tolerance:0.5), !write(first,targets[first]) { break }
+                if !Geometry.approximately(actual,target,tolerance:2) {
+                    _ = write(first,target)
+                    guard let positioned = read(first) else { break }
+                    actual = positioned
+                }
+                guard Geometry.approximately(actual,target,tolerance:2) else { break }
+                current[first] = actual
             }
-            if !Geometry.approximately(current[second],targets[second],tolerance:0.5), !write(second,targets[second]) { break }
-            if let a = read(0), let b = read(1),
-               Geometry.approximately(a,targets[0],tolerance:2), Geometry.approximately(b,targets[1],tolerance:2) { return true }
-            break
+            if !Geometry.approximately(current[second],targets[second],tolerance:1) {
+                touched.insert(second)
+                _ = write(second,targets[second])
+                guard let actual = read(second), Geometry.approximately(actual,targets[second],tolerance:2) else { break }
+                current[second] = actual
+            }
+            return true
         }
-        for (index, original) in originals.enumerated() where read(index).map({ !Geometry.approximately($0,original,tolerance:0.5) }) ?? false {
-            _ = write(index,original)
+        for index in touched.sorted().reversed() where read(index).map({ !Geometry.approximately($0,originals[index],tolerance:1) }) ?? false {
+            _ = write(index,originals[index])
         }
         return false
     }
@@ -137,9 +167,12 @@ public struct PairBalance {
 public struct PairSwap {
     public let first: CGRect
     public let second: CGRect
-    public init(first: CGRect, second: CGRect) {
+    private let axis: PairAxis?
+
+    public init(first: CGRect, second: CGRect, axis: PairAxis? = nil) {
         self.first = first
         self.second = second
+        self.axis = axis
     }
 
     public func frames(at progress: CGFloat) -> (CGRect, CGRect) {
@@ -148,10 +181,39 @@ public struct PairSwap {
     }
 
     public func commit(read: (Int) -> CGRect?, write: (Int, CGRect) -> Bool) -> Bool {
-        if write(0,second), write(1,first),
-           let actualFirst = read(0), let actualSecond = read(1),
-           Geometry.approximately(actualFirst, second, tolerance: 2),
-           Geometry.approximately(actualSecond, first, tolerance: 2) { return true }
+        var targets = [second,first]
+        var limits = [CGFloat(1),CGFloat(1)]
+        for _ in 0..<3 {
+            let writes = [write(0,targets[0]),write(1,targets[1])]
+            guard let actualFirst = read(0), let actualSecond = read(1) else { break }
+            let actual = [actualFirst,actualSecond]
+            if (axis != nil || writes.allSatisfy({ $0 })),
+               zip(actual,targets).allSatisfy({ Geometry.approximately($0,$1,tolerance:2) }) { return true }
+            guard let axis else { break }
+            let leading = axis.oriented(first), trailing = axis.oriented(second)
+            let outer = leading.union(trailing)
+            let gap = max(0,trailing.minX-leading.maxX)
+            for index in actual.indices {
+                let received = axis.oriented(actual[index])
+                let target = axis.oriented(targets[index])
+                // Use the width after the window has reached its new slot.
+                let expectedEdge = index == 0 ? target.maxX : target.minX
+                let receivedEdge = index == 0 ? received.maxX : received.minX
+                let reachedSlot = abs(received.minX-target.minX) <= 3 || abs(receivedEdge-expectedEdge) <= 3
+                if reachedSlot && received.width > target.width+2 {
+                    limits[index] = max(limits[index],received.width)
+                }
+            }
+            guard var (left,right) = Geometry.pairFrames(outer:outer,divider:(leading.maxX+trailing.minX)/2,gap:gap,
+                                                        leftMin:limits[1],rightMin:limits[0]) else { break }
+            left.origin.y = leading.minY
+            left.size.height = leading.height
+            right.origin.y = trailing.minY
+            right.size.height = trailing.height
+            let fitted = [axis.oriented(right),axis.oriented(left)]
+            guard fitted != targets else { break }
+            targets = fitted
+        }
         restore(write:write)
         return false
     }

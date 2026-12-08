@@ -16,7 +16,7 @@ final class DemoDelegate: NSObject, NSApplicationDelegate {
             let view = NSView()
             view.wantsLayer = true
             view.layer?.backgroundColor = Settings.shared.color.withAlphaComponent(index == 0 ? 0.10 : 0.19).cgColor
-            let label = NSTextField(wrappingLabelWithString:index == 0 ? L10n.text("두 창, 하나의 경계.\n\n가운데 파란 손잡이를\n좌우로 움직여 보세요.\n\nOption: 10% 단위 조절") : L10n.text("함께 늘어나고, 함께 줄어듭니다.\n\n이 창의 최소 너비는 420pt입니다.\n경계가 최소 크기에서 멈추는지 확인하세요.\n\n실제 작업 창에는 영향을 주지 않는 연습 공간입니다."))
+            let label = NSTextField(wrappingLabelWithString:index == 0 ? L10n.text("두 창, 하나의 경계.\n\n가운데 파란 손잡이를\n좌우로 움직여 보세요.\n\nOption: 비율 스냅 일시 해제") : L10n.text("함께 늘어나고, 함께 줄어듭니다.\n\n이 창의 최소 너비는 420pt입니다.\n경계가 최소 크기에서 멈추는지 확인하세요.\n\n실제 작업 창에는 영향을 주지 않는 연습 공간입니다."))
             label.font = .systemFont(ofSize:22,weight:.medium); label.alignment = .center
             view.addSubview(label); label.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([label.centerXAnchor.constraint(equalTo:view.centerXAnchor),label.centerYAnchor.constraint(equalTo:view.centerYAnchor),label.widthAnchor.constraint(lessThanOrEqualTo:view.widthAnchor,constant:-48)])

@@ -4,6 +4,7 @@ import TwinSnapCore
 struct LayoutPalette: View {
     enum Action {
         case layout(String), span(start: Int, count: Int)
+        case undo, expand, restoreExpansion
         case permission, settings, ignore, linked, pause, practice, help, about, updates, quit
     }
 
@@ -26,6 +27,10 @@ struct LayoutPalette: View {
     let paused: Bool
     let appName: String?
     let appIgnored: Bool
+    let canUndo: Bool
+    let canExpand: Bool
+    let canRestoreExpansion: Bool
+    let canCheckUpdates: Bool
     let perform: (Action) -> Void
     @ViewState private var category = Category.edges
     private var accent: Color { Color(nsColor:preferences.accentColor) }
@@ -40,6 +45,10 @@ struct LayoutPalette: View {
                     if paused { Text(L10n.text("일시 정지됨")).font(.caption).foregroundStyle(.secondary) }
                 }
                 Spacer()
+                Button { perform(.updates) } label: { Image(systemName:"arrow.triangle.2.circlepath") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(L10n.text("지금 업데이트 확인…")).help(L10n.text("지금 업데이트 확인…"))
+                    .disabled(!canCheckUpdates)
                 Button { perform(.settings) } label: { Image(systemName:"gearshape") }
                     .buttonStyle(.borderless).accessibilityLabel(L10n.text("설정")).help(L10n.text("설정"))
                 controls
@@ -51,10 +60,8 @@ struct LayoutPalette: View {
                 Text(L10n.text("여러 창 나누기")).font(.callout.weight(.semibold))
                 HStack(spacing:6) {
                     ForEach(GroupLayout.allCases,id:\.self) { group in
-                        let columns = group == .equalQuadrants ? 2 : group.windowCount
-                        let rows = group == .equalQuadrants ? 2 : 1
-                        tile(title:L10n.text("{0}분할", String(describing:group.windowCount)),id:group.numberedCommand,
-                             regions:grid(columns:columns,rows:rows),group:true)
+                        tile(title:group == .tiledThirds ? group.title : L10n.text("{0}분할", String(describing:group.windowCount)),id:group.numberedCommand,
+                             regions:group.unitRects,group:true)
                     }
                 }
             }
@@ -150,9 +157,17 @@ struct LayoutPalette: View {
                     }
                 }.disabled(!trusted || paused)
             }
+            Button(L10n.text("이전 배치 복원")) { perform(.undo) }.disabled(!trusted || !canUndo)
+            if canExpand {
+                Button(L10n.text("선택한 창 임시 확장")) { perform(.expand) }
+            }
+            if canRestoreExpansion {
+                Button(L10n.text("임시 확장 복원")) { perform(.restoreExpansion) }
+            }
+            Divider()
             Button(L10n.text("연습 창 열기")) { perform(.practice) }
             Button(L10n.text("도움말")) { perform(.help) }
-            Button(L10n.text("지금 업데이트 확인…")) { perform(.updates) }
+            Button(L10n.text("지금 업데이트 확인…")) { perform(.updates) }.disabled(!canCheckUpdates)
             Button(L10n.text("SplitBar 정보")) { perform(.about) }
             Divider()
             Button(L10n.text("SplitBar 종료")) { perform(.quit) }
