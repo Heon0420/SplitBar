@@ -1,4 +1,4 @@
-# SplitBar 1.0.1
+# SplitBar 1.1
 <p align="center">
   <img src="icon2.png" width="128" alt="SplitBar Icon">
 </p>
@@ -16,13 +16,14 @@ Resizing each window individually can be tedious. SplitBar lets you resize two a
 
 One handle. Two windows. Effortless resizing.
 
-### What's new in 1.0.1
+### What's new in 1.1
 
-- **In-app updates.** SplitBar checks for new versions daily by default. You can also check manually from the menu bar or **Settings → Sync & About** and install updates without leaving the app.
-- **Smoother window layouts.** Windows resize more smoothly when SplitBar arranges several windows at once.
-- **Minor bug fixes.**
+- Resize two windows with an individual divider or drag the center dot to resize all four windows in a grid.
+- SplitBar adjusts layouts to fit window minimum sizes, including uneven rows or columns when needed.
+- Access swap, equal split, rotate, and restore from the divider. Rotation is disabled in four-window grids.
+- Layout notifications stay clear of divider intersections.
 
-[Download SplitBar 1.0.1](https://github.com/Heon0420/SplitBar/releases/tag/v1.0.1)
+[Download SplitBar 1.1](https://github.com/Heon0420/SplitBar/releases/tag/v1.1)
 
 ### Features
 
@@ -43,7 +44,7 @@ https://github.com/user-attachments/assets/969cc0e6-c971-4864-9743-e7e66a41cd2f
 
 ## Installation
 
-1. Open `SplitBar-1.0.1.dmg` and drag **SplitBar** into **Applications**.
+1. Open `SplitBar-1.1.dmg` and drag **SplitBar** into **Applications**.
 2. Launch SplitBar from Applications. Click **Grant Access**, then choose **Open System Settings** in the macOS prompt and enable SplitBar under **Accessibility**. If permission is still missing, reveal the running app in Finder from SplitBar Settings and add that copy to the Accessibility list.
 3. Select one window and press `⌃⌥←`. Select another window and press `⌃⌥→`. Drag the divider between them to resize both windows.
 
@@ -55,7 +56,7 @@ The default build uses ad-hoc code signing. The GitHub installer built this way 
 
 ## Updates
 
-Install 1.0.1 manually if you are using 1.0. Under **Settings → Sync & About**, you can check for updates now or turn daily checks on or off. When a newer release is available, confirm the download and installation in the update window. Sparkle verifies the signed feed and disk image before installation.
+If you are using 1.0, download and install 1.1 from GitHub. Under **Settings → Sync & About**, you can check for updates now or turn daily checks on or off. When a newer release is available, confirm the download and installation in the update window. Sparkle verifies the signed feed and disk image before installation.
 
 To publish an update, increase both version fields in `Resources/Info.plist` and run `./Scripts/release.sh` on the release Mac. Attach **both** the resulting DMG and `dist/appcast.xml` to the same stable GitHub release using the tag printed by the script. Set it as the latest release. The Sparkle EdDSA private key belongs in the release Mac’s Keychain under account `dev.splitbar.updates`. Keep a secure backup for future releases. It is separate from an Apple Developer ID certificate.
 
@@ -91,11 +92,15 @@ Centering a window is available in the palette and has no default shortcut. To a
 
 SplitBar shows dividers between adjacent windows on the same display. Each divider controls the two windows it separates. With three windows side by side, both dividers can be visible. A divider disappears when its boundary is covered by another window.
 
-Drag the divider to resize the pair. Hold Option to adjust in 10% steps. Click the three dots to open the swap action and, when the windows differ in size, the reset action. Resetting aims for a 50:50 split and respects each app’s minimum size.
+Drag the divider to resize the pair. The divider snaps near 25%, one third, 50%, two thirds, and 75%. Hold Option to suspend snapping.
 
-For group layouts, choose how to handle window size limits in **Settings → General → Equal splits**. The default fits the layout to the windows’ minimum sizes so the selected window count can be preserved. If the windows cannot all fit, SplitBar attempts to restore their original positions.
+Click a divider to swap the two windows, reset the ratio to 5:5, switch between side-by-side and stacked layouts, or undo the last SplitBar layout change. Undo and temporary expansion are also available in the menu bar palette’s **…** menu. You can assign an Undo shortcut in **Settings → Shortcuts**.
 
-Same-display placement, swaps, and ratio resets can be animated. The defaults are 240 ms for swaps and 260 ms for placement and ratio resets. You can change these timings in **Settings → Animations**. Actions that move windows to another display and actions performed with macOS Reduce Motion enabled take effect immediately.
+In a four-window grid, drag a handle to resize the two windows that meet there. Drag the white dot at the intersection to resize all four windows. In a T-shaped layout, the shared edge moves together to keep the windows aligned. **Settings → General** controls ratio badges, linked resizing, intersection visibility, and how many layout changes to keep in the current session.
+
+For group layouts, choose how to handle window size limits in **Settings → General → Equal splits**. The default fits the layout to the windows’ minimum sizes so the selected window count can be preserved. If the windows cannot all fit, SplitBar restores their previous positions and, when enough windows are available, lets you choose the slots again.
+
+Same-display placement, swaps, ratio resets, and split direction changes can be animated. The defaults are 240 ms for swaps and 260 ms for placement and ratio resets. You can change these timings in **Settings → Animations**. Actions that move windows to another display and actions performed with macOS Reduce Motion enabled take effect immediately.
 
 SplitBar works with standard, resizable windows. Minimized windows, full-screen windows, fixed-size windows, and certain panels are excluded. Apps that provide incomplete Accessibility information may behave differently. Window restore history lasts for the current session. If a display disconnects, restored windows are kept within an available display.
 
@@ -114,7 +119,7 @@ Building requires Xcode or Command Line Tools with the macOS 26 SDK or later, pl
 ```
 
 - `.build/package/SplitBar.app` is the arm64 app used for packaging.
-- `dist/SplitBar-1.0.1.dmg` is the Finder drag-to-install disk image.
+- `dist/SplitBar-1.1.dmg` is the Finder drag-to-install disk image.
 - `Scripts/test.sh` runs the core tests without the full Xcode installation. With Xcode installed, you can also run `swift test`.
 
 ```sh
@@ -138,7 +143,7 @@ export SPLITBAR_NOTARY_PROFILE=SplitBarNotary
 ./Scripts/package-dmg.sh
 ```
 
-The packaging script replaces `dist/SplitBar-1.0.1.dmg` after Apple accepts the signed disk image and it passes ticket and Gatekeeper checks.
+The packaging script replaces `dist/SplitBar-1.1.dmg` after Apple accepts the signed disk image and it passes ticket and Gatekeeper checks.
 
 ## Bug reports and license
 
