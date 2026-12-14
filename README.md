@@ -22,13 +22,6 @@ One handle. Two windows. Effortless resizing.
 
 [Download SplitBar 1.1.2](https://github.com/Heon0420/SplitBar/releases/tag/v1.1.2)
 
-### What's new in 1.1.1
-
-- **T-shaped three-window layouts.** Press **Control + Option + C** for one large window on the left and two stacked windows on the right.
-- **Automatic layout fallback.** SplitBar switches between side-by-side and T-shaped layouts when app minimum sizes prevent the requested arrangement. A notice tells you which layout was applied.
-- **Clearer swap feedback.** SplitBar displays a notice when the current layout or an app’s size limits prevent a swap.
-- **Improved resizing and placement.** This release improves divider dragging and Fill Screen behavior in apps including Safari.
-
 ### Features
 
 - Simple and intuitive interface
