@@ -11,19 +11,33 @@ final class Hotkeys {
     private var source: CFRunLoopSource?
     private var bindings: [String:String] = [:]
     private var consumed = Set<UInt32>()
+    private var displayKeysByHotkeyID: [UInt32:UInt32] = [:]
+    private var pressedDisplayKeys = Set<UInt32>()
     private var lastCommand = ""
     private var lastInvocation = 0.0
     init() {
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        let specs = [kEventHotKeyPressed, kEventHotKeyReleased].map {
+            EventTypeSpec(eventClass:OSType(kEventClassKeyboard),eventKind:UInt32($0))
+        }
         let installed = InstallEventHandler(GetEventDispatcherTarget(), { _, event, data in
             guard let event, let data else { return OSStatus(eventNotHandledErr) }
             let owner = Unmanaged<Hotkeys>.fromOpaque(data).takeUnretainedValue()
             var id = EventHotKeyID()
             let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
-            if status == noErr, let command = owner.commands[id.id] { owner.invoke(command); return noErr }
-            return OSStatus(eventNotHandledErr)
-        }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handler)
+            guard status == noErr, let command = owner.commands[id.id] else { return OSStatus(eventNotHandledErr) }
+            let displayKey = owner.displayKeysByHotkeyID[id.id]
+            if GetEventKind(event) == UInt32(kEventHotKeyReleased) {
+                if let displayKey { owner.pressedDisplayKeys.remove(displayKey) }
+                return noErr
+            }
+            if let displayKey, owner.consumed.contains(displayKey) || !owner.pressedDisplayKeys.insert(displayKey).inserted { return noErr }
+            owner.invoke(command)
+            return noErr
+        }, specs.count, specs, Unmanaged.passUnretained(self).toOpaque(), &handler)
         if installed != noErr { Settings.shared.message = L10n.text("단축키 이벤트 연결 실패: {0}", String(describing:installed)) }
+    }
+    private static func isDisplayTransfer(_ command: String) -> Bool {
+        command == Layout.nextDisplay.rawValue || command == Layout.previousDisplay.rawValue
     }
     private func invoke(_ command: String) {
         let now = ProcessInfo.processInfo.systemUptime
@@ -36,6 +50,7 @@ final class Hotkeys {
         if let tap { CGEvent.tapEnable(tap:tap,enable:false); CFMachPortInvalidate(tap) }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(),source,.commonModes) }
         tap = nil; source = nil; consumed = []; bindings = [:]
+        displayKeysByHotkeyID = [:]; pressedDisplayKeys = []
         refs.forEach { UnregisterEventHotKey($0) }; refs = []; commands = [:]
     }
     func reload() {
@@ -53,6 +68,7 @@ final class Hotkeys {
             let code = RegisterEventHotKey(shortcut.key, shortcut.modifiers, EventHotKeyID(signature: 0x5457534E, id: id), GetEventDispatcherTarget(), OptionBits(kEventHotKeyExclusive), &ref)
             if code == noErr, let ref {
                 refs.append(ref); commands[id] = command
+                if Self.isDisplayTransfer(command) { displayKeysByHotkeyID[id] = shortcut.key }
                 bindings[Self.signature(shortcut.key,shortcut.modifiers)] = command
             } else { s.shortcutConflicts.append(L10n.text("{0}: {1} 사용 중 ({2})", String(describing:command), String(describing:shortcut.label), String(describing:code))) }
         }
@@ -69,11 +85,14 @@ final class Hotkeys {
             guard let data else { return Unmanaged.passUnretained(event) }
             let owner = Unmanaged<Hotkeys>.fromOpaque(data).takeUnretainedValue()
             if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                owner.consumed.removeAll()
                 if let tap = owner.tap { CGEvent.tapEnable(tap:tap,enable:true) }
                 return Unmanaged.passUnretained(event)
             }
             let key = UInt32(event.getIntegerValueField(.keyboardEventKeycode))
             if type == .keyUp {
+                // Clear a Carbon press even if its release reaches the raw input path.
+                owner.pressedDisplayKeys.remove(key)
                 return owner.consumed.remove(key) != nil ? nil : Unmanaged.passUnretained(event)
             }
             var modifiers:UInt32 = 0
@@ -82,8 +101,11 @@ final class Hotkeys {
             if event.flags.contains(.maskCommand) { modifiers |= UInt32(cmdKey) }
             if event.flags.contains(.maskShift) { modifiers |= UInt32(shiftKey) }
             guard let command = owner.bindings[Hotkeys.signature(key,modifiers)] else { return Unmanaged.passUnretained(event) }
-            owner.consumed.insert(key)
-            if event.getIntegerValueField(.keyboardEventAutorepeat) != 0, GroupLayout(command:command) != nil { return nil }
+            let firstDown = owner.consumed.insert(key).inserted
+            if Hotkeys.isDisplayTransfer(command),
+               !firstDown || owner.pressedDisplayKeys.contains(key) { return nil }
+            if event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
+               Hotkeys.isDisplayTransfer(command) || GroupLayout(command:command) != nil { return nil }
             // Never block the input-event callback with cross-process Accessibility calls.
             DispatchQueue.main.async { [weak owner] in owner?.invoke(command) }
             return nil

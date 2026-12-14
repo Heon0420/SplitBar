@@ -261,7 +261,8 @@ final class WindowManager {
                 let displays = Display.all.sorted { $0.frame.minX == $1.frame.minX ? $0.frame.minY < $1.frame.minY : $0.frame.minX < $1.frame.minX }
                 guard displays.count > 1, let index = displays.firstIndex(where: { $0.id == display.id }) else { status?(L10n.text("연결된 화면이 하나입니다.")); return }
                 let next = displays[(index + (layout == .nextDisplay ? 1 : displays.count-1)) % displays.count]
-                target = Geometry.transfer(current, from: display.visible, to: next.visible)
+                transfer(w, from:display, to:next)
+                return
             default:
                 guard let unit = layout.unitRect(portrait: settings.portraitThirds && display.visible.height > display.visible.width) else { return }
                 target = Geometry.fit(unit: unit, in: display.visible, gap: settings.gap, margin: settings.margin)
@@ -277,6 +278,29 @@ final class WindowManager {
         if restoring, let frame = w.frame, Geometry.approximately(frame,target) { w.originalFrame = nil; w.lastSnappedFrame = nil }
         DispatchQueue.main.asyncAfter(deadline: .now()+0.15) { [weak self] in self?.refreshPairs() }
     }
+    private func transfer(_ window: ManagedWindow, from source: Display, to destination: Display) {
+        stopPlacement(for:window)
+        guard let before = window.frame else { return }
+        if dragWindow?.id == window.id { cancelDrag() }
+        let target = Geometry.transfer(before,from:source.visible,to:destination.visible)
+        let snapshot = WindowPlacementSnapshot(window,frame:before,displayID:source.id)
+        let session = AXGeometrySession(pids:[window.pid])
+        let actual = DisplayTransfer.apply(target,from:before,in:destination.visible,
+                                           readFrame:{ window.frame },setFrame:window.setFrame,setPosition:window.setPosition)
+        session.close()
+
+        if let actual, !Geometry.approximately(actual,before,tolerance:0.49) {
+            if window.originalFrame == nil { window.originalFrame = before }
+            recordUndo([snapshot])
+        }
+        if let actual, Display.containing(actual)?.id == destination.id {
+            recordPlacement(window,actual:actual,target:target,restoring:false)
+        } else {
+            status?(L10n.text("대상 디스플레이로 창을 이동할 수 없습니다."))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now()+0.15) { [weak self] in self?.refreshPairs() }
+    }
+
     private func arrange(_ layout: GroupLayout, focusedWindow: ManagedWindow?, animate: Bool, allowRetry: Bool = true) {
         guard !paused, Accessibility.trusted, !isAnimatingLayout, !pairs.values.contains(where:\.dragging),
               groupUI.choosing != layout, placements.isEmpty, NSEvent.pressedMouseButtons == 0 else { return }
