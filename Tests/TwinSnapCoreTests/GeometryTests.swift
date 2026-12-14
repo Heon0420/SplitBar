@@ -463,6 +463,61 @@ final class GeometryTests: XCTestCase {
         let left = Geometry.fit(unit:Layout.left.unitRect()!,in:from)
         XCTAssertTrue(Geometry.approximately(Geometry.transfer(left,from:from,to:to),Geometry.fit(unit:Layout.left.unitRect()!,in:to)))
     }
+    func testDisplayTransferKeepsWindowOnDestinationWhenResizeIsRejected() {
+        let destination = CGRect(x:1200,y:25,width:800,height:700)
+        let before = CGRect(x:480,y:25,width:720,height:550)
+        let target = CGRect(x:1520,y:25,width:480,height:400)
+        var actual = before
+        var positions: [CGPoint] = []
+
+        let result = DisplayTransfer.apply(target,from:before,in:destination,
+            readFrame:{ actual },setFrame:{ requested in
+                actual.origin = requested.origin
+                return false
+            },setPosition:{ origin in
+                positions.append(origin)
+                actual.origin = origin
+                return true
+            })
+
+        XCTAssertEqual(result,CGRect(x:1280,y:25,width:720,height:550))
+        XCTAssertEqual(positions,[CGPoint(x:1280,y:25)])
+    }
+    func testDisplayTransferSkipsUnnecessaryResize() {
+        let destination = CGRect(x:-1200,y:25,width:1200,height:700)
+        let before = CGRect(x:400,y:25,width:600,height:500)
+        let target = before.offsetBy(dx:-1200,dy:0)
+        var actual = before
+        var resizeCount = 0
+
+        let result = DisplayTransfer.apply(target,from:before,in:destination,
+            readFrame:{ actual },setFrame:{ _ in
+                resizeCount += 1
+                return false
+            },setPosition:{ origin in
+                actual.origin = origin
+                return true
+            })
+
+        XCTAssertEqual(result,target)
+        XCTAssertEqual(resizeCount,0)
+    }
+    func testDisplayTransferLeavesAcceptedPositionAfterResizeError() {
+        let destination = CGRect(x:0,y:-900,width:1200,height:900)
+        let before = CGRect(x:100,y:100,width:700,height:500)
+        let target = CGRect(x:100,y:-850,width:600,height:450)
+        let accepted = CGRect(origin:target.origin,size:before.size)
+        var positionWrites = 0
+
+        let result = DisplayTransfer.apply(target,from:before,in:destination,
+            readFrame:{ accepted },setFrame:{ _ in false },setPosition:{ _ in
+                positionWrites += 1
+                return false
+            })
+
+        XCTAssertEqual(result,accepted)
+        XCTAssertEqual(positionWrites,0)
+    }
     func testDisconnectedDisplayRestoreClamps() {
         let r = Geometry.clamp(CGRect(x:-4000,y:-2000,width:2200,height:1800),to:screen)
         XCTAssertEqual(r,screen)
