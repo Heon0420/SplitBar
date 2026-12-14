@@ -1496,6 +1496,13 @@
     "应用拒绝调整窗口大小。",
     "La app rechazó el cambio de tamaño."
   ],
+  "대상 디스플레이로 창을 이동할 수 없습니다.": [
+    "대상 디스플레이로 창을 이동할 수 없습니다.",
+    "移動先のディスプレイにウインドウを移動できません。",
+    "Could not move the window to the target display.",
+    "无法将窗口移动到目标显示器。",
+    "No se pudo mover la ventana a la pantalla de destino."
+  ],
   "앱의 최소 크기 또는 창 제한 때문에 배치가 일부 조정되었습니다.": [
     "앱의 최소 크기 또는 창 제한 때문에 배치가 일부 조정되었습니다.",
     "アプリの最小サイズや制限に合わせて配置を調整しました。",
