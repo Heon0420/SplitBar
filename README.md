@@ -1,4 +1,4 @@
-# SplitBar 1.1.2
+# SplitBar 2.0
 <p align="center">
   <img src="icon2.png" width="128" alt="SplitBar Icon">
 </p>
@@ -15,12 +15,23 @@ Resizing each window individually can be tedious. SplitBar lets you resize two a
 
 One handle. Two windows. Effortless resizing.
 
+### What's new in 2.0
+
+- **More responsive dividers.** Drag a divider or the center of a T-shaped layout. SplitBar tracks the latest pointer position while other apps resize their windows.
+- **Coordinated window motion.** Windows move and resize together during layout changes and swaps. On macOS 14 and later, animations follow the display’s refresh cycle.
+- **Split direction changes.** Switch between side-by-side and stacked windows. SplitBar adjusts the ratio when needed and explains when the windows cannot fit.
+- **Precise stops.** Release the divider to apply the last pointer position, subject to snapping and each app’s minimum window size.
+
+In a two-window test on a 144 Hz display, visible window-edge changes averaged **110 per second** during group placement, up from **66** in 1.1.2. We measured ten 400 ms transitions per version. Results vary by app and display.
+
+If normal resizing fails during a split direction change, SplitBar may briefly move the pointer to adjust a window edge. Moving the mouse or typing interrupts this fallback.
+
+[Download SplitBar 2.0](https://github.com/Heon0420/SplitBar/releases/tag/v2.0)
+
 ### What's new in 1.1.2
 
 - **More reliable moves between monitors.** Press **Control + Option + Command + Left or Right Arrow** to move the active window once per press. Holding the key no longer sends the window back and forth.
 - **Better handling of window size limits.** When an app keeps a larger window size than requested, SplitBar keeps the window on the destination monitor if the move succeeded.
-
-[Download SplitBar 1.1.2](https://github.com/Heon0420/SplitBar/releases/tag/v1.1.2)
 
 ### Features
 
@@ -42,7 +53,7 @@ https://github.com/user-attachments/assets/c9fc691b-c5de-4952-86e4-7cff617de28b
 
 ## Installation
 
-1. Open `SplitBar-1.1.2.dmg` and drag **SplitBar** into **Applications**.
+1. Open `SplitBar-2.0.dmg` and drag **SplitBar** into **Applications**.
 2. Launch SplitBar from Applications. Click **Grant Access**, then choose **Open System Settings** in the macOS prompt and enable SplitBar under **Accessibility**. If permission is still missing, reveal the running app in Finder from SplitBar Settings and add that copy to the Accessibility list.
 3. Select one window and press `⌃⌥←`. Select another window and press `⌃⌥→`. Drag the divider between them to resize both windows.
 
@@ -54,7 +65,7 @@ The GitHub installer is self-signed. If you’re upgrading from an earlier build
 
 ## Updates
 
-If you are using 1.0, download and install 1.1.2 from GitHub. Under **Settings → Sync & About**, you can check for updates now or turn daily checks on or off. When a newer release is available, confirm the download and installation in the update window. Sparkle verifies the signed feed and disk image before installation.
+If you are using 1.0, download and install 2.0 from GitHub. Under **Settings → Sync & About**, you can check for updates now or turn daily checks on or off. When a newer release is available, confirm the download and installation in the update window. Sparkle verifies the signed feed and disk image before installation.
 
 To publish an update, increase both version fields in `Resources/Info.plist` and run `./Scripts/release.sh` on the release Mac. Attach **both** the resulting DMG and `dist/appcast.xml` to the same stable GitHub release using the tag printed by the script. Set it as the latest release. The Sparkle EdDSA private key belongs in the release Mac’s Keychain under account `dev.splitbar.updates`. Keep a secure backup for future releases. It is separate from an Apple Developer ID certificate.
 
