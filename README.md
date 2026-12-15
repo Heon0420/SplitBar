@@ -28,11 +28,6 @@ If normal resizing fails during a split direction change, SplitBar may briefly m
 
 [Download SplitBar 2.0](https://github.com/Heon0420/SplitBar/releases/tag/v2.0)
 
-### What's new in 1.1.2
-
-- **More reliable moves between monitors.** Press **Control + Option + Command + Left or Right Arrow** to move the active window once per press. Holding the key no longer sends the window back and forth.
-- **Better handling of window size limits.** When an app keeps a larger window size than requested, SplitBar keeps the window on the destination monitor if the move succeeded.
-
 ### Features
 
 - Simple and intuitive interface
