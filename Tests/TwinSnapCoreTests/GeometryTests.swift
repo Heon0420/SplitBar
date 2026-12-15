@@ -16,6 +16,32 @@ func XCTAssertNil<T>(_ a:T?,file:StaticString = #file,line:UInt = #line) { XCTAs
 
 final class GeometryTests: XCTestCase {
     let screen = CGRect(x:0,y:25,width:1512,height:920)
+    func testDragSamplerDropsStalePositionsAndFlushesMouseUp() {
+        var samples = DragSampler<Int>()
+        samples.submit(1)
+        XCTAssertEqual(samples.take(),1)
+        samples.submit(2)
+        samples.refresh()
+        samples.refresh()
+        samples.submit(3)
+        XCTAssertNil(samples.take())
+        samples.completed()
+        XCTAssertEqual(samples.take(),3)
+        samples.completed()
+        samples.submit(4)
+        XCTAssertNil(samples.take())
+        XCTAssertEqual(samples.finish(cancel:false),4)
+        XCTAssertNil(samples.take())
+        samples.submit(5)
+        XCTAssertEqual(samples.take(),5)
+        samples.submit(6)
+        XCTAssertNil(samples.finish(cancel:true))
+        samples.refresh()
+        XCTAssertNil(samples.take())
+        samples.submit(7)
+        XCTAssertEqual(samples.take(),7)
+    }
+
     func testGroupLayoutsStopAtThreeWindows() {
         XCTAssertEqual(GroupLayout.allCases.map(\.windowCount),[2,3,3])
         XCTAssertNil(GroupLayout(rawValue:"equalQuadrants"))
@@ -157,6 +183,150 @@ final class GeometryTests: XCTestCase {
         }
     }
 
+
+    func testRotationEdgeGeometryOnBothAxesAndNegativeDisplays() {
+        for axis in PairAxis.allCases {
+            let bounds = axis.oriented(CGRect(x:-1000,y:-200,width:1000,height:800))
+            for trailing in [false,true] {
+                let target = axis.oriented(CGRect(x:trailing ? -450 : -1000,y:-200,width:450,height:800))
+                let current = axis.oriented(CGRect(x:-1000,y:-200,width:520,height:800))
+                guard let plan = EdgeResizePlan(axis:axis,trailing:trailing,current:current,target:target,bounds:bounds)
+                else { XCTAssertTrue(false); continue }
+                XCTAssertTrue(plan.anchor.contains(plan.edge))
+                XCTAssertTrue(plan.path.allSatisfy { bounds.contains($0) })
+                let steps = ([plan.edge]+plan.path).map { axis.oriented($0).x }
+                XCTAssertEqual(steps,trailing ? steps.sorted() : steps.sorted(by:>))
+                XCTAssertNil(EdgeResizePlan(axis:axis,trailing:trailing,current:target,target:target,bounds:bounds))
+                XCTAssertNil(EdgeResizePlan(axis:axis,trailing:trailing,current:current,target:target,bounds:.zero))
+            }
+        }
+    }
+
+    func testRotationSettledSizesAndUnavailableEdges() {
+        for axis in PairAxis.allCases {
+            let targets = [CGRect(x:0,y:0,width:500,height:800),CGRect(x:500,y:0,width:500,height:800)].map(axis.oriented)
+            let origins = [CGRect(x:0,y:0,width:1000,height:400),CGRect(x:0,y:400,width:1000,height:400)].map(axis.oriented)
+            let plan = Rotation(axis:axis,targets:targets)
+            for responsive in [-1,0,1] {
+                var state = origins
+                var pending = Set<Int>()
+                func write(_ i:Int, _ target:CGRect) { state[i] = target; pending.insert(i) }
+                let outcome = plan.commit(origins:origins,initial:targets,read:{ state[$0] },write:write,recover:write,wait:{
+                    for i in pending {
+                        var frame = axis.oriented(state[i])
+                        frame.size.width = max(550,frame.width)
+                        state[i] = axis.oriented(frame)
+                    }
+                    pending.removeAll()
+                },edgeResize:{ i,target in
+                    guard i == responsive else { return false }
+                    state[i] = target
+                    return true
+                })
+                if responsive < 0 { XCTAssertEqual(outcome,.rejected) }
+                else {
+                    XCTAssertEqual(outcome,.placed(state))
+                    XCTAssertTrue(plan.accepts(state))
+                }
+            }
+            let result = plan.commit(origins:origins,initial:targets,read:{ origins[$0] },
+                write:{ _,_ in XCTAssertTrue(false) },recover:{ _,_ in XCTAssertTrue(false) },
+                wait:{},edgeResize:{ _,_ in XCTAssertTrue(false); return false },cancelled:{ true })
+            XCTAssertEqual(result,.rejected)
+        }
+    }
+
+    func testRotationRechecksTransient536BeforeDeclaringConflict() {
+        let original = [CGRect(x:0,y:30,width:1193,height:1103),CGRect(x:1194,y:30,width:934,height:1103)]
+        let targets = [CGRect(x:0,y:30,width:2128,height:619),CGRect(x:0,y:650,width:2128,height:483)]
+        let plan = Rotation(axis:.stacked,targets:targets)
+        for temporary in [true,false] {
+            var state = original
+            var attempts = 0
+            var edgeCount = 0
+            func apply(_ i: Int, _ target: CGRect) {
+                state[i] = target
+                if i == 0 { state[i].size.height = max(600,target.height) }
+                else if target.height < 536 {
+                    attempts += 1
+                    if !temporary || attempts <= 2 { state[i].size.height = 536 }
+                }
+            }
+            let result = plan.commit(origins:original,initial:targets,read:{ state[$0] },
+                write:apply,recover:apply,wait:{},edgeResize:{ i,f in
+                    guard i == 1 else { return false }
+                    edgeCount += 1
+                    state[i] = f
+                    return true
+                })
+            XCTAssertEqual(result,.placed(state))
+            XCTAssertTrue(plan.accepts(state))
+            XCTAssertEqual(edgeCount,temporary ? 0 : 1)
+            XCTAssertEqual(state[0].height,temporary ? 600 : 619)
+            XCTAssertEqual(state[1].height,temporary ? 502 : 483)
+        }
+    }
+
+    func testRotationAdaptsToClampsAndRejectsOverlapOnBothAxes() {
+        for axis in PairAxis.allCases {
+            let initial = [CGRect(x:-1000,y:30,width:495,height:1200),
+                           CGRect(x:-495,y:30,width:495,height:1200)].map(axis.oriented)
+            let original = [CGRect(x:-1000,y:30,width:1000,height:595),
+                            CGRect(x:-1000,y:635,width:1000,height:595)].map(axis.oriented)
+            let plan = Rotation(axis:axis,targets:initial)
+            XCTAssertFalse(plan.accepts(original))
+            for minima in [[720,250],[275,725],[720,300]] {
+                var state = original
+                func apply(_ i: Int, _ target: CGRect) {
+                    var f = axis.oriented(target)
+                    f.size.width = max(f.width,CGFloat(minima[i]))
+                    state[i] = axis.oriented(f)
+                }
+                let result = plan.commit(origins:original,initial:initial,read:{ state[$0] },
+                                         write:apply,recover:apply,wait:{})
+                if minima.reduce(0,+) <= 1000 {
+                    XCTAssertEqual(result,.placed(state))
+                    XCTAssertTrue(plan.accepts(state))
+                    XCTAssertTrue(axis.oriented(state[0]).maxX <= axis.oriented(state[1]).minX)
+                } else if case .constrained(let limits) = result {
+                    XCTAssertEqual(limits.count,2)
+                } else { XCTAssertTrue(false,"Expected measured size limits") }
+            }
+        }
+    }
+
+    func testRotationHandlesMissingReadsDelayedPositionsAndUnresponsiveApps() {
+        let original = [CGRect(x:0,y:0,width:600,height:900),CGRect(x:600,y:0,width:600,height:900)]
+        let targets = [CGRect(x:0,y:0,width:1200,height:450),CGRect(x:0,y:450,width:1200,height:450)]
+        let plan = Rotation(axis:.stacked,targets:targets)
+        var state = original
+        var waits = 0
+        let result = plan.commit(origins:original,initial:targets,read:{ waits == 0 ? nil : state[$0] },
+            write:{ _,_ in },recover:{ i,f in state[i] = f },wait:{ waits += 1 })
+        XCTAssertEqual(result,.placed(targets))
+        XCTAssertEqual(plan.commit(origins:original,initial:targets,read:{ original[$0] },
+            write:{ _,_ in },recover:{ _,_ in },wait:{}),.rejected)
+        let adjusted = [CGRect(x:0,y:0,width:1200,height:530),CGRect(x:0,y:530,width:1200,height:370)]
+        XCTAssertEqual(plan.commit(origins:original,initial:targets,read:{ adjusted[$0] },
+            write:{ _,_ in },recover:{ _,_ in },wait:{}),.placed(adjusted))
+        XCTAssertNil(plan.fit([0:CGSize(width:0,height:710),1:CGSize(width:0,height:300)]))
+        XCTAssertEqual(plan.fit([:]),targets)
+    }
+
+    func testRotationTriesEqualShareWhenAnAppRefusesTheSmallSlot() {
+        let original = [CGRect(x:0,y:0,width:300,height:900),CGRect(x:300,y:0,width:900,height:900)]
+        let targets = [CGRect(x:0,y:0,width:1200,height:225),CGRect(x:0,y:225,width:1200,height:675)]
+        let plan = Rotation(axis:.stacked,targets:targets)
+        var state = original
+        func apply(_ i: Int, _ frame: CGRect) {
+            if frame.height >= 400 { state[i] = frame }
+        }
+        let result = plan.commit(origins:original,initial:targets,read:{ state[$0] },
+                                 write:apply,recover:apply,wait:{})
+        XCTAssertEqual(result,.placed(state))
+        XCTAssertEqual(state[0].height,450)
+        XCTAssertTrue(plan.accepts(state))
+    }
 
     func testRotationWaitsForDelayedFrameBeforeRollingBack() {
         let before = [CGRect(x:0,y:0,width:500,height:1000),CGRect(x:500,y:0,width:500,height:1000)]
