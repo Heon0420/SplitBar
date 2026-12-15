@@ -83,8 +83,8 @@ extension ManagedWindow {
         return (moved || setPosition(target.origin)) && sized
     }
 
-    /// Live junction updates need at most one redraw per window in the common case.
-    func resizeAtJunction(from old: CGRect, to target: CGRect) {
+    /// Live updates need at most one redraw per window in the common case.
+    func resizeForMotion(from old: CGRect, to target: CGRect) {
         let shrink = target.width < old.width || target.height < old.height
         if shrink && old.size != target.size { _ = setSize(target.size) }
         if old.origin != target.origin { _ = setPosition(target.origin) }
@@ -138,7 +138,7 @@ enum DividerFrames {
             let window = windows[index]
             let old = previous[index], target = targets[index]
             touched.append(index)
-            if junction { window.resizeAtJunction(from:old,to:target) }
+            if junction { window.resizeForMotion(from:old,to:target) }
             else { _ = sameDisplay ? window.resize(from:old,to:target) : window.setFrame(target) }
             var frame = window.frame
             func measuredMinimum() -> CGSize? {
@@ -301,28 +301,155 @@ struct LinkedDividerDrag {
     }
 }
 
-/// Serializes AX writes for one gesture. The caller keeps only the latest pointer
-/// while a write is in flight and draws the confirmed frames on the main thread.
-final class JunctionResize {
-    private let queue = DispatchQueue(label:"dev.splitbar.junction-resize",qos:.userInteractive)
-    private var drag: LinkedDividerDrag
+/// Confined to the gesture queue. Only confirmed frames cross back to AppKit.
+private final class PairDrag {
+    let windows: [ManagedWindow]
+    let original: [CGRect]
+    let axis: PairAxis
+    let outer: CGRect
+    let gap: CGFloat
+    let pointerOffset: CGFloat
+    private var snap = DividerSnap.Tracking()
+    private var lastRequest: CGFloat?
+    private var retryAfter = -Double.infinity
+    private var pairFrames: [CGRect]
+    private var needsPairReadback = false
+    private var dragLimits = PairTransaction.Limits()
 
-    init(_ drag: LinkedDividerDrag) { self.drag = drag }
-
-    func update(at point: CGPoint, snapDisabled: Bool,
-                completed: @escaping (LinkedDividerDrag, LinkedDividerDrag.Update) -> Void) {
-        queue.async {
-            let result = self.drag.update(at:point,snapDisabled:snapDisabled)
-            let snapshot = self.drag
-            DispatchQueue.main.async { completed(snapshot,result) }
-        }
+    init(_ windows: [ManagedWindow], frames: [CGRect], axis: PairAxis, pointer: CGPoint) {
+        self.windows = windows
+        original = frames
+        pairFrames = frames
+        self.axis = axis
+        outer = frames[0].union(frames[1])
+        let leading = axis.oriented(frames[0]).maxX, trailing = axis.oriented(frames[1]).minX
+        gap = max(0,trailing-leading)
+        pointerOffset = axis.position(pointer) - (leading+trailing)/2
     }
 
-    func finish(cancel: Bool, input: (point: CGPoint, snapDisabled: Bool)?) -> [CGRect]? {
-        queue.sync {
-            if !cancel, let input { _ = drag.update(at:input.point,snapDisabled:input.snapDisabled) }
+    func update(at point: CGPoint, snapDisabled option: Bool) -> DividerResize.Result? {
+        let now = ProcessInfo.processInfo.systemUptime
+        let span = axis.oriented(outer)
+        let raw = axis.position(point) - pointerOffset
+        let boundary = snap.resolve(raw,low:span.minX+gap/2,available:span.width-gap,disabled:option)
+        if boundary == lastRequest && now < retryAfter { return nil }
+        lastRequest = boundary
+        var settled = pairFrames
+        let windows = self.windows
+        let ok = PairTransaction.apply(outer:outer,divider:boundary,gap:gap,
+                                       leftMin:min(160,axis.oriented(pairFrames[0]).width),
+                                       rightMin:min(160,axis.oriented(pairFrames[1]).width),axis:axis,limits:&dragLimits,
+                                       previous:needsPairReadback ? nil : (pairFrames[0],pairFrames[1]),
+                                       read:{ index in
+                                           guard let frame = windows[index].frame else { return nil }
+                                           settled[index] = frame
+                                           return frame
+                                       },
+                                       write:{ index,frame in windows[index].resize(from:settled[index],to:frame) },
+                                       shrink:{ index,size in _ = windows[index].setSize(size) })
+        needsPairReadback = !ok
+        retryAfter = ok ? .infinity : now+0.08
+        guard ok else { return nil }
+        pairFrames = settled
+        let limit = dragLimits.limitingWindow(for:boundary,in:outer,gap:gap,axis:axis)
+        return .pair(settled,limit,option)
+    }
+
+    func finish(cancel: Bool) -> [CGRect]? {
+        let expected = cancel ? original : pairFrames
+        var valid = true
+        for i in windows.indices {
+            let window = windows[i]
+            if let frame = window.frame, Geometry.approximately(frame,expected[i],tolerance:1) { continue }
+            guard window.isUsable, window.setFrame(expected[i]),
+                  let actual = window.frame, Geometry.approximately(actual,expected[i],tolerance:2)
+            else { valid = false; continue }
+        }
+        return cancel || !valid ? nil : expected
+    }
+}
+
+/// One instance per gesture. The main thread owns sampling and presentation.
+/// Only the serial queue touches the mutable window transaction.
+final class DividerResize {
+    typealias Input = (point: CGPoint, snapDisabled: Bool)
+    enum Result {
+        case pair([CGRect], Int?, Bool)
+        case linked(LinkedDividerDrag, LinkedDividerDrag.Update)
+    }
+    private let queue = DispatchQueue(label:"dev.splitbar.divider",qos:.userInteractive)
+    private let apply: (Input) -> Result?
+    private let settle: (Bool) -> [CGRect]?
+
+    init(_ windows: [ManagedWindow], frames: [CGRect], axis: PairAxis, pointer: CGPoint) {
+        let pair = PairDrag(windows,frames:frames,axis:axis,pointer:pointer)
+        apply = { pair.update(at:$0.point,snapDisabled:$0.snapDisabled) }
+        settle = { pair.finish(cancel:$0) }
+    }
+
+    init(_ initial: LinkedDividerDrag) {
+        var drag = initial
+        apply = { input in
+            let result = drag.update(at:input.point,snapDisabled:input.snapDisabled)
+            return .linked(drag,result)
+        }
+        settle = { cancel in
             guard !cancel, drag.verified else { drag.rollback(); return nil }
             return drag.current
         }
+    }
+
+    private var samples = DragSampler<Input>()
+    private var clock: MotionClock?
+    private var present: ((Result) -> Void)?
+    private(set) var lastPointerEvent = ProcessInfo.processInfo.systemUptime
+    var isTracking: Bool { clock != nil }
+
+    func start(on screen: NSScreen?, present: @escaping (Result) -> Void) {
+        self.present = present
+        clock = MotionClock(screen:screen) { [weak self] in
+            self?.samples.refresh()
+            self?.flush()
+        }
+    }
+
+    func submit(_ input: Input) {
+        guard isTracking else { return }
+        lastPointerEvent = ProcessInfo.processInfo.systemUptime
+        samples.submit(input)
+        flush()
+    }
+
+    private func flush() {
+        guard isTracking, let input = samples.take() else { return }
+        queue.async {
+            let result = self.apply(input)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.samples.completed()
+                if let result { self.present?(result) }
+                self.flush()
+            }
+        }
+    }
+
+    func finish(completed: @escaping ([CGRect]?) -> Void) {
+        guard isTracking else { return }
+        clock?.stop()
+        clock = nil
+        let input = samples.finish(cancel:false)
+        queue.async {
+            if let input { _ = self.apply(input) }
+            let frames = self.settle(false)
+            DispatchQueue.main.async { completed(frames) }
+        }
+    }
+
+    func cancel() {
+        clock?.stop()
+        clock = nil
+        present = nil
+        // Wait for in-flight writes before restoring the original positions.
+        queue.sync { _ = settle(true) }
     }
 }

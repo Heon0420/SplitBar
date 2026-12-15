@@ -141,8 +141,8 @@ final class ManagedWindow: Identifiable {
         guard let value = AXValueCreate(.cgSize, &size) else { return false }
         let result = AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, value)
         if result == .success { return true }
-        // Native Gemini reports AXAttributeUnsupported even when the requested size was applied.
-        guard result == .attributeUnsupported, bundleID == "com.google.GeminiMacOS",
+        // Some apps apply the size despite reporting AXAttributeUnsupported. Verify it directly.
+        guard result == .attributeUnsupported,
               let actual = axSize(element) else { return false }
         return abs(actual.width - size.width) <= 1 && abs(actual.height - size.height) <= 1
     }

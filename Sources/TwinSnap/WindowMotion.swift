@@ -8,6 +8,7 @@ final class WindowMotion: NSObject {
     private enum Destination {
         case placement
         case group(workArea: CGRect)
+        case rotation(Rotation)
         case swap(PairSwap)
         case balance(PairBalance)
         case exactFrames(sameDisplay: Bool)
@@ -22,19 +23,26 @@ final class WindowMotion: NSObject {
     private let ticks: DispatchSourceUserDataAdd
     private var started = CACurrentMediaTime()
     private var segmentDuration: CFTimeInterval
-    private let completed: (WindowMotion, GroupLayout.Outcome) -> Void
-    private var stopClock: (() -> Void)?
-    private var lastDisplayTick: CFTimeInterval = 0
+    private enum Result {
+        case action(Bool)
+        case rotation(Rotation.Outcome)
+        case group(GroupLayout.Outcome)
+
+        var succeeded: Bool {
+            if case .action(let success) = self { return success }
+            return false
+        }
+    }
+    private let completed: (WindowMotion, Result) -> Void
+    private var clock: MotionClock?
     // Accessed only on the worker queue once the clock starts.
     private var finished = false
+    private let cancellation = DispatchWorkItem {}
     private var geometrySession: AXGeometrySession?
     private var lastPositions: [CGPoint]
     private var lastSizes: [CGSize]
-    private var lastSizeWrite: CFTimeInterval = 0
     private var fitting: GroupLayout.Fitting?
     private var fitRetries = 0
-    private var groupWriteCost: [CFTimeInterval]
-    private var nextGroupResize: [Int]
     private var animated = false
     var groupRestrictions: [Int: CGSize] { fitting?.restrictions ?? [:] }
     var groupMinimums: [Int: CGSize] { fitting?.minimums ?? [:] }
@@ -45,26 +53,34 @@ final class WindowMotion: NSObject {
         self.init(windows:[first,second], transitions:[
             FrameTransition(from:plan.first,to:plan.second,curve:.quick),
             FrameTransition(from:plan.second,to:plan.first,curve:.quick)
-        ], destination:.swap(plan), duration:duration) { motion, outcome in completed(motion,outcome == .placed) }
+        ], destination:.swap(plan), duration:duration) { motion, outcome in completed(motion,outcome.succeeded) }
     }
 
     convenience init(balance plan: PairBalance, first: ManagedWindow, second: ManagedWindow,
                      duration: CFTimeInterval, completed: @escaping (WindowMotion, Bool) -> Void) {
         self.init(windows:[first,second],transitions:[plan.first,plan.second],destination:.balance(plan),
-                  duration:duration) { motion, outcome in completed(motion,outcome == .placed) }
+                  duration:duration) { motion, outcome in completed(motion,outcome.succeeded) }
     }
 
     convenience init(exact windows: [ManagedWindow], transitions: [FrameTransition], duration: CFTimeInterval,
                      sameDisplay: Bool = true, completed: @escaping (WindowMotion, Bool) -> Void) {
         self.init(windows:windows,transitions:transitions,destination:.exactFrames(sameDisplay:sameDisplay),duration:duration) { motion,outcome in
-            completed(motion,outcome == .placed)
+            completed(motion,outcome.succeeded)
         }
     }
 
     convenience init(window: ManagedWindow, transition: FrameTransition, duration: CFTimeInterval,
                      completed: @escaping (WindowMotion, Bool) -> Void) {
         self.init(windows:[window],transitions:[transition],destination:.placement,duration:duration) { motion, outcome in
-            completed(motion,outcome == .placed)
+            completed(motion,outcome.succeeded)
+        }
+    }
+
+    convenience init(rotation: Rotation, windows: [ManagedWindow], transitions: [FrameTransition],
+                     duration: CFTimeInterval, completed: @escaping (WindowMotion, Rotation.Outcome) -> Void) {
+        self.init(windows:windows,transitions:transitions,destination:.rotation(rotation),duration:duration) { motion,result in
+            if case .rotation(let outcome) = result { completed(motion,outcome) }
+            else { completed(motion,.rejected) }
         }
     }
 
@@ -72,12 +88,15 @@ final class WindowMotion: NSObject {
                      fitting: GroupLayout.Fitting?, duration: CFTimeInterval,
                      completed: @escaping (WindowMotion, GroupLayout.Outcome) -> Void) {
         self.init(windows:windows,transitions:transitions,destination:.group(workArea:workArea),duration:duration,
-                  fitting:fitting,completed:completed)
+                  fitting:fitting) { motion,result in
+            if case .group(let outcome) = result { completed(motion,outcome) }
+            else { completed(motion,.failed(windows:[])) }
+        }
     }
 
     private init(windows: [ManagedWindow], transitions: [FrameTransition], destination: Destination,
                  duration: CFTimeInterval, fitting: GroupLayout.Fitting? = nil,
-                 completed: @escaping (WindowMotion, GroupLayout.Outcome) -> Void) {
+                 completed: @escaping (WindowMotion, Result) -> Void) {
         self.windows = windows
         windowGroups = Array(Dictionary(grouping: windows.indices, by: { windows[$0].pid }).values)
         self.transitions = transitions
@@ -89,8 +108,6 @@ final class WindowMotion: NSObject {
         self.completed = completed
         lastPositions = transitions.map { $0.from.origin }
         lastSizes = transitions.map { $0.from.size }
-        groupWriteCost = Array(repeating:0,count:windowGroups.count)
-        nextGroupResize = Array(repeating:0,count:windowGroups.count)
         ticks = DispatchSource.makeUserDataAddSource(queue:worker)
         super.init()
         ticks.setEventHandler { [weak self] in self?.advance() }
@@ -110,42 +127,15 @@ final class WindowMotion: NSObject {
             }
             return
         }
-        let screenRate = screen?.maximumFramesPerSecond ?? 0
-        let nativeRate = screenRate > 0 ? screenRate : 60
-        let rate: Int
-        switch destination {
-        case .group, .exactFrames: rate = min(nativeRate,60)
-        default: rate = nativeRate
-        }
-        if #available(macOS 14.0, *), let screen {
-            let link = screen.displayLink(target:self,selector:#selector(displayTick(_:)))
-            let maximum = Float(rate)
-            link.preferredFrameRateRange = CAFrameRateRange(minimum:min(60,maximum),maximum:maximum,preferred:maximum)
-            lastDisplayTick = CACurrentMediaTime()
-            link.add(to:.main,forMode:.common)
-            let backup = Timer(timeInterval:1/60.0,repeats:true) { [weak self] _ in
-                guard let self, CACurrentMediaTime()-self.lastDisplayTick > 0.07 else { return }
-                self.ticks.add(data:1)
-            }
-            RunLoop.main.add(backup,forMode:.common)
-            stopClock = { link.invalidate(); backup.invalidate() }
-        } else {
-            let timer = Timer(timeInterval:1/Double(rate),repeats:true) { [weak self] _ in self?.ticks.add(data:1) }
-            RunLoop.main.add(timer,forMode:.common)
-            stopClock = { timer.invalidate() }
-        }
-    }
-
-    @objc private func displayTick(_ sender: AnyObject) {
-        lastDisplayTick = CACurrentMediaTime()
-        ticks.add(data:1)
+        clock = MotionClock(screen:screen) { [weak self] in self?.ticks.add(data:1) }
     }
 
     // Used only for interruption such as quitting or changing Spaces. Wait for any
     // in-flight write before rolling back, so it can never overwrite the restoration.
     func cancel(restore: Bool) {
-        stopClock?()
-        stopClock = nil
+        cancellation.cancel()
+        clock?.stop()
+        clock = nil
         worker.sync {
             if !finished { ticks.cancel() }
             finished = true
@@ -159,93 +149,36 @@ final class WindowMotion: NSObject {
         guard !finished else { return }
         if geometrySession == nil { geometrySession = AXGeometrySession(pids:windows.map(\.pid)) }
         let now = CACurrentMediaTime()
-        if case .group = destination {
-            advanceGroup(at:now)
-            return
-        }
-        guard Accessibility.trusted else { finish(shouldCommit:false); return }
         let progress = (now-started)/segmentDuration
-        guard progress < 1 else { finish(shouldCommit:true); return }
+        guard progress < 1 else { finish(shouldCommit:Accessibility.trusted); return }
+        let group: Bool
+        if case .group = destination { group = true } else { group = false }
+        if !group && !Accessibility.trusted { finish(shouldCommit:false); return }
 
+        // Sample all windows at a single time. When an app is slow the dispatch
+        // source coalesces refreshes for the whole layout, never individual edges.
         let frames = transitions.map { $0.frame(at:progress) }
         let positions = frames.map { CGPoint(x:$0.minX.rounded(),y:$0.minY.rounded()) }
-        // Swap is primarily movement; for a resize, aim to update sizes on every refresh.
-        let updateSize: Bool
-        if case .swap = destination { updateSize = now-lastSizeWrite >= 1/45.0 }
-        else { updateSize = true }
-        let sizes = updateSize ? frames.map {
-            CGSize(width:$0.width.rounded(),height:$0.height.rounded())
-        } : lastSizes
-        if updateSize { lastSizeWrite = now }
+        let sizes = frames.map { CGSize(width:$0.width.rounded(),height:$0.height.rounded()) }
         guard positions != lastPositions || sizes != lastSizes else { return }
-        let previousPositions = lastPositions, writtenSizes = lastSizes
-        let exact: Bool
-        if case .exactFrames = destination { exact = true } else { exact = false }
-        let move: (Int) -> Bool = { [windows] i in
-            let window = windows[i]
-            if exact {
-                let previous = CGRect(origin:previousPositions[i],size:writtenSizes[i])
-                let target = CGRect(origin:positions[i],size:sizes[i])
-                return window.resize(from:previous,to:target)
-            }
-            if positions[i] != previousPositions[i] && !window.setPosition(positions[i]) { return false }
-            return sizes[i] == writtenSizes[i] || window.setSize(sizes[i])
-        }
-        // Some apps reject intermediate sizes but still accept the final placement.
-        guard applyFrame(move) else {
-            finish(shouldCommit:true)
-            return
-        }
-        lastPositions = positions
-        lastSizes = sizes
-    }
-
-    private func advanceGroup(at now: CFTimeInterval) {
-        let elapsed = now - started
-        guard elapsed < segmentDuration else { finish(shouldCommit:Accessibility.trusted); return }
-        let frames = transitions.map { $0.frame(at:elapsed/segmentDuration) }
-        let positions = frames.map { CGPoint(x:$0.minX.rounded(),y:$0.minY.rounded()) }
         let previousPositions = lastPositions, previousSizes = lastSizes
-        // Independent apps can redraw concurrently. Within each app, write both edges
-        // on the same tick when fast, and rotate the resize budget when AX gets slow.
-        var sizes = previousSizes
-        var costs = groupWriteCost
-        var next = nextGroupResize
-        let lock = NSLock()
-        DispatchQueue.concurrentPerform(iterations: windowGroups.count) { group in
-            let indices = self.windowGroups[group]
-            let start = self.nextGroupResize[group]
-            let began = CACurrentMediaTime()
-            let budget = 1.0 / 120
-            let slow = self.groupWriteCost[group] > budget
-            var resized = false
-            var writes: [(Int, CGSize)] = []
-            var nextStart = start
-            for offset in indices.indices {
-                let slot = (start + offset) % indices.count
-                let i = indices[slot]
-                let window = self.windows[i]
-                let size = CGSize(width:frames[i].width.rounded(),height:frames[i].height.rounded())
-                let resize = size != previousSizes[i] && (!resized || (!slow && CACurrentMediaTime()-began < budget))
-                let shrink = size.width < previousSizes[i].width || size.height < previousSizes[i].height
-                if resize && shrink { _ = window.setSize(size) }
-                if positions[i] != previousPositions[i] { _ = window.setPosition(positions[i]) }
-                if resize && !shrink { _ = window.setSize(size) }
-                if resize {
-                    writes.append((i,size))
-                    resized = true
-                    nextStart = (slot+1) % indices.count
-                }
+        let success = applyFrame { [windows, destination] i in
+            let previous = CGRect(origin:previousPositions[i],size:previousSizes[i])
+            let target = CGRect(origin:positions[i],size:sizes[i])
+            guard previous != target else { return true }
+            switch destination {
+            case .group, .rotation:
+                // A rejected intermediate frame is handled by final group fitting.
+                windows[i].resizeForMotion(from:previous,to:target)
+                return true
+            case .exactFrames, .balance, .swap:
+                return windows[i].resize(from:previous,to:target)
+            case .placement:
+                if positions[i] != previousPositions[i] && !windows[i].setPosition(positions[i]) { return false }
+                return sizes[i] == previousSizes[i] || windows[i].setSize(sizes[i])
             }
-            let cost = CACurrentMediaTime()-began
-            lock.lock()
-            for (i,size) in writes { sizes[i] = size }
-            costs[group] = self.groupWriteCost[group] * 0.5 + cost * 0.5
-            next[group] = nextStart
-            lock.unlock()
         }
-        groupWriteCost = costs
-        nextGroupResize = next
+        guard success else { finish(shouldCommit:true); return }
         lastPositions = positions
         lastSizes = sizes
     }
@@ -301,40 +234,72 @@ final class WindowMotion: NSObject {
         _ = window.setPosition(target.origin)
     }
 
+    private func recoverRotationFrame(_ index: Int, _ target: CGRect) {
+        let window = windows[index]
+        // Anchor before growing, then reassert the position after the app clamps its size.
+        _ = window.setPosition(target.origin)
+        Thread.sleep(forTimeInterval:0.018)
+        if window.frame?.size != target.size { _ = window.setSize(target.size) }
+        _ = window.setPosition(target.origin)
+    }
+
+    private func commitRotation(_ plan: Rotation) -> Rotation.Outcome {
+        let read: (Int) -> CGRect? = { self.windows[$0].frame }
+        let resize = NativeEdgeResize()
+        let outcome = plan.commit(origins:origins,initial:finalTargets,read:read,
+            write:{ _ = self.writeFinal($0,$1) },recover:recoverRotationFrame,
+            wait:{ Thread.sleep(forTimeInterval:0.045) },
+            edgeResize:{ i,target in
+                resize.apply(self.windows[i],partner:self.windows[1-i],target:target,
+                    axis:plan.axis,trailing:i == 1,bounds:plan.bounds,cancelled:{ self.cancellation.isCancelled })
+            }, cancelled:{ self.cancellation.isCancelled })
+        if case .placed = outcome { return outcome }
+        GroupLayout.restore(origins,read:read,write:writeFinal,recover:recoverRotationFrame)
+        return outcome
+    }
+
+    private func commitPlacement() -> Bool {
+        let target = transitions[0].to
+        if writeFinal(0,target) { return true }
+        // A slow app can reply before WindowServer has applied its frame.
+        Thread.sleep(forTimeInterval:0.035)
+        return windows[0].frame.map { Geometry.approximately($0,target,tolerance:2) } == true
+            || writeFinal(0,target)
+    }
+
+    /// Only group fitting may request another animation segment instead of completing.
+    private func commitDestination() -> Result? {
+        switch destination {
+        case .swap(let plan):
+            return .action(plan.commit(read:{ windows[$0].frame },write:writeFinal))
+        case .balance(let plan):
+            return .action(plan.commit(read:{ windows[$0].frame },write:writeFinal))
+        case .rotation(let plan):
+            return .rotation(commitRotation(plan))
+        case .group(let area):
+            return finishGroup(in:area).map(Result.group)
+        case .exactFrames(let sameDisplay):
+            let actual = windows.compactMap(\.frame)
+            let ok = actual.count == windows.count
+                && DividerFrames.apply(finalTargets,windows:windows,previous:actual,sameDisplay:sameDisplay).failed == nil
+            if !ok { restoreOrigins() }
+            return .action(ok)
+        case .placement:
+            let ok = commitPlacement()
+            if !ok { restoreOrigins() }
+            return .action(ok)
+        }
+    }
+
     private func finish(shouldCommit: Bool) {
         if geometrySession == nil { geometrySession = AXGeometrySession(pids:windows.map(\.pid)) }
-        let outcome: GroupLayout.Outcome
-        if !shouldCommit {
-            restoreOrigins()
-            outcome = .failed(windows:[])
+        let outcome: Result
+        if shouldCommit {
+            guard let result = commitDestination() else { return }
+            outcome = result
         } else {
-            switch destination {
-            case .swap(let plan):
-                outcome = plan.commit(read:{ windows[$0].frame },write:writeFinal) ? .placed : .failed(windows:[])
-            case .balance(let plan):
-                outcome = plan.commit(read:{ windows[$0].frame },write:writeFinal) ? .placed : .failed(windows:[])
-            case .exactFrames(let sameDisplay):
-                let actual = windows.compactMap(\.frame)
-                let ok = actual.count == windows.count
-                    && DividerFrames.apply(finalTargets,windows:windows,previous:actual,sameDisplay:sameDisplay).failed == nil
-                if !ok { restoreOrigins() }
-                outcome = ok ? .placed : .failed(windows:[])
-            case .group(let workArea):
-                guard let result = finishGroup(in:workArea) else { return }
-                outcome = result
-            case .placement:
-                // A placement can succeed at a size constrained by the app.
-                let target = transitions[0].to
-                var success = writeFinal(0,target)
-                if !success {
-                    // A slow app can reply before WindowServer has applied its frame.
-                    Thread.sleep(forTimeInterval:0.035)
-                    success = windows[0].frame.map { Geometry.approximately($0,target,tolerance:2) } == true
-                        || writeFinal(0,target)
-                }
-                outcome = success ? .placed : .failed(windows:[])
-                if !success { restoreOrigins() }
-            }
+            restoreOrigins()
+            outcome = .action(false)
         }
         finished = true
         geometrySession?.close()
@@ -342,8 +307,8 @@ final class WindowMotion: NSObject {
         ticks.cancel()
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            self.stopClock?()
-            self.stopClock = nil
+            self.clock?.stop()
+            self.clock = nil
             self.completed(self,outcome)
         }
     }

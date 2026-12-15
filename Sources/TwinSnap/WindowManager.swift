@@ -16,6 +16,7 @@ final class WindowManager {
     var paused = false {
         didSet { if paused { stopOperations() } else { refreshPairs() } }
     }
+    private var rotationDisplay: Display?
     private var layoutMotion: WindowMotion?
     private var undoInterruption: (() -> Void)?
     private var groupRetry: DispatchWorkItem?
@@ -196,6 +197,10 @@ final class WindowManager {
             self?.stopOperations()
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            // Refresh rate and color changes need not invalidate a rotation.
+            if let previous = self?.rotationDisplay,
+               let current = Display.all.first(where:{ $0.id == previous.id }),
+               current.frame == previous.frame, current.visible == previous.visible { return }
             self?.stopOperations()
         }
     }
@@ -203,6 +208,8 @@ final class WindowManager {
         groupRetry?.cancel()
         groupRetry = nil
         groupUI.dismiss(animated:false)
+        let interrupted = rotationDisplay
+        rotationDisplay = nil
         layoutMotion?.cancel(restore:true)
         layoutMotion = nil
         undoInterruption?()
@@ -213,6 +220,9 @@ final class WindowManager {
         clearPairs()
         cancelDrag()
         green.hide()
+        if let interrupted {
+            rotationNotice(L10n.text("분할 방향 전환이 중단되었습니다."),on:Display.containing(interrupted.frame))
+        }
     }
     private func clearPairs() {
         lastPairWindows = nil
@@ -816,51 +826,59 @@ final class WindowManager {
         return frames
     }
 
+    private func rotationNotice(_ message: String, detail: String? = nil, on display: Display?) {
+        status?([message,detail].compactMap { $0 }.joined(separator:"\n"))
+        if let display { showGroupNotice(message,detail:detail,on:display) }
+    }
+
     private func rotate(_ pair: WindowPair) {
+        let anchor = Geometry.flip(pair.panel.frame,primaryHeight:Display.primaryHeight)
+        let display = Display.containing(anchor)
         guard let frames = pairActionFrames(pair), let targets = rotationTargets(for:pair,from:frames),
-              targets != frames, pair.onStartPairAction?() != false else { return }
+              targets != frames, pair.onStartPairAction?() != false else {
+            rotationNotice(L10n.text("현재 배치에서는 분할 방향을 전환할 수 없습니다."),on:display)
+            return
+        }
         let windows = [pair.first,pair.second]
         let before = zip(windows,frames).map { WindowPlacementSnapshot($0,frame:$1) }
         let settings = Settings.shared.values.motion
-        let area = targets[0].union(targets[1])
         let targetAxis: PairAxis = pair.axis == .sideBySide ? .stacked : .sideBySide
-        let oriented = targets.map(targetAxis.oriented)
-        let gap = max(0,oriented[1].minX-oriented[0].maxX)
+        let plan = Rotation(axis:targetAxis,targets:targets)
         let known = Dictionary(uniqueKeysWithValues:windows.indices.map {
             ($0,windows[$0].knownMinimum(at:frames[$0]))
         })
-        let fitting = GroupLayout.Fitting(targets:targets,gap:gap,knownMinimums:known)
-        let transitions = zip(frames,targets).map { FrameTransition(from:$0,to:$1) }
-        // Fit and verify on the worker before deciding whether to roll back. A slow
-        // app or a minimum size must not bounce through the original arrangement.
-        let motion = WindowMotion(group:windows,transitions:transitions,workArea:area,fitting:fitting,
-                                  duration:settings.shortcutDuration) { [weak self, weak pair] completed, outcome in
+        // Old measurements guide the animation but can never veto a new attempt.
+        let initial = plan.fit(known) ?? plan.fit([:]) ?? targets
+        let transitions = zip(frames,initial).map { FrameTransition(from:$0,to:$1) }
+        let motion = WindowMotion(rotation:plan,windows:windows,transitions:transitions,
+                                  duration:settings.shortcutDuration) { [weak self] completed, outcome in
             guard let self, self.layoutMotion === completed else { return }
             self.layoutMotion = nil
-            let actual = windows.compactMap(\.frame)
-            let valid = outcome == .placed && actual.count == 2
-                && targetAxis.isAdjacent(actual[0],actual[1],maximumGap:gap+4)
-            if valid {
-                for (index,minimum) in completed.groupMinimums {
-                    windows[index].observedMinimum = minimum
+            self.rotationDisplay = nil
+            switch outcome {
+            case .placed(let actual):
+                self.recordUndo(before)
+                for (snapshot, frame) in zip(before,actual) {
+                    if snapshot.original == nil { snapshot.window.originalFrame = snapshot.frame }
+                    snapshot.window.lastSnappedFrame = frame
+                    snapshot.window.observedMinimum = snapshot.window.knownMinimum(at:frame)
                 }
+                if abs(targetAxis.oriented(actual[0]).width-targetAxis.oriented(targets[0]).width) > 2 {
+                    self.rotationNotice(L10n.text("창 크기에 맞춰 분할 비율을 조정했습니다."),on:display)
+                }
+            case .constrained(let limits):
+                let detail = limits.keys.sorted().compactMap { i in
+                    limits[i].map { self.describeMinimum(windows[i],minimum:$0) }
+                }.joined(separator:"\n")
+                self.rotationNotice(L10n.text("창의 최소 크기 때문에 분할 방향을 전환할 수 없습니다."),detail:detail,on:display)
+            case .rejected:
+                self.rotationNotice(L10n.text("창의 새 크기와 위치를 확인할 수 없어 방향 전환을 중단했습니다."),on:display)
             }
-            self.finishRotation(before,actual:valid ? actual.map(Optional.some) : [],pair:pair)
+            self.refreshPairs()
         }
+        rotationDisplay = display
         layoutMotion = motion
         motion.start(on:pair.panel.screen ?? NSScreen.main,animated:settings.isEnabled)
-    }
-
-    private func finishRotation(_ before: [WindowPlacementSnapshot], actual: [CGRect?], pair: WindowPair?) {
-        let frames = actual.compactMap { $0 }
-        if frames.count == before.count {
-            recordUndo(before)
-            for (snapshot, frame) in zip(before,frames) {
-                if snapshot.original == nil { snapshot.window.originalFrame = snapshot.frame }
-                snapshot.window.lastSnappedFrame = frame
-            }
-        } else { pair?.onFailure?() }
-        refreshPairs()
     }
 
     private func expand(_ pair: WindowPair, key: String, leading: Bool) {

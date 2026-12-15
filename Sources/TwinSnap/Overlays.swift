@@ -269,7 +269,6 @@ final class DividerView: NSView {
     var move: ((CGPoint, Bool) -> Void)?
     var end: ((Bool) -> Void)?
     var clicked: (() -> Void)?
-    var onDragStart: (() -> Void)?
 
     init(axis: PairAxis, junction: Bool = false) {
         self.axis = axis
@@ -377,7 +376,6 @@ final class DividerView: NSView {
             guard hypot(point.x-origin.x,point.y-origin.y) >= 3 else { return }
             dragStarted = true
             begin?(origin)
-            onDragStart?()
         }
         move?(point,event.modifierFlags.contains(.option))
     }
@@ -418,24 +416,11 @@ final class WindowPair {
         var ordered: [DividerActionControl] { [undo,balance,swap,rotate] }
     }
     private var controls: ActionControls?
-    var dragging = false
-    var startFrames: (CGRect, CGRect)?
+    var dragging: Bool { resizeWorker != nil }
     private var geometrySession: AXGeometrySession?
     var outer = CGRect.zero
-    var gap: CGFloat = 0
-    private var lastMove = -Double.infinity
-    private var pendingResize: DispatchWorkItem?
-    private var pendingInput: (point: CGPoint, snapDisabled: Bool)?
-    private var snap = DividerSnap.Tracking()
-    private var lastRequest: CGFloat?
-    private var retryAfter = -Double.infinity
-    private var pointerOffset: CGFloat = 0
-    private var pairFrames: [CGRect] = []
-    private var needsPairReadback = false
-    private var didResize = false
-    private var dragLimits = PairTransaction.Limits()
+    private var resizeWorker: DividerResize?
     private var announcedLimits = Set<Int>()
-    private var lastPointerEvent = ProcessInfo.processInfo.systemUptime
     private var pairMotion: WindowMotion?
     var isAnimatingPair: Bool { pairMotion != nil }
     var onFinish: (() -> Void)?
@@ -461,12 +446,8 @@ final class WindowPair {
     var onDragBegan: (() -> Void)?
     var canBeginDrag: (() -> Bool)?
     private var dragSnapshot: [WindowPlacementSnapshot] = []
-    private var linkedDrag: LinkedDividerDrag?
-    private var junctionResize: JunctionResize?
-    private var junctionInFlight = false
     private var lastJunctionBadgeUpdate = -Double.infinity
     private var ratioBadges: [RatioBadge] = []
-    private var pressedForDrag = false
     var participatingWindows: [ManagedWindow] { (link?.windows ?? [first,second]) + (companion?.windows ?? []) }
     var ids: Set<UUID> { (link?.ids ?? [first.id,second.id]).union(companion?.ids ?? []) }
     private var isExpanded: Bool { canRestoreExpansion?() == true }
@@ -551,13 +532,8 @@ final class WindowPair {
         if junction { panel.level = NSWindow.Level(rawValue:NSWindow.Level.floating.rawValue+1) }
         view.toolTip = L10n.text("드래그하여 크기 조절 · 클릭하여 창 메뉴 열기")
         view.clicked = { [weak self] in self?.toggleActions() }
-        view.onDragStart = { [weak self] in
-            self?.pressedForDrag = true
-            self?.dismissActions()
-            if self?.dragging == true { self?.onDragBegan?() }
-        }
-        view.begin = { [weak self] x in self?.begin(at: x) }
-        view.move = { [weak self] point, option in self?.queueResize(point,snapDisabled:option) }
+        view.begin = { [weak self] point in self?.begin(at:point) }
+        view.move = { [weak self] point, option in self?.resizeWorker?.submit((point,option)) }
         view.end = { [weak self] cancel in self?.finish(cancel) }
     }
     private func actionControls() -> ActionControls {
@@ -577,10 +553,11 @@ final class WindowPair {
             if self.permitsPairActions { self.balanceWindows() }
             else { self.applyRatio(50) }
         }
-        menu.rotate.perform = { [weak self] in
+        menu.rotate.whenUnavailable = { [weak self] in
             self?.dismissActions()
             self?.rotate?()
         }
+        menu.rotate.perform = menu.rotate.whenUnavailable
         menu.undo.perform = { [weak self] in
             self?.dismissActions()
             self?.undo?()
@@ -668,12 +645,12 @@ final class WindowPair {
     }
 
     func begin(at point: CGPoint) {
+        guard !dragging else { view.stopTracking(); return }
         geometrySession?.close()
         geometrySession = AXGeometrySession(pids:participatingWindows.map(\.pid))
         defer {
             if !dragging { geometrySession?.close(); geometrySession = nil }
         }
-        pressedForDrag = false
         guard !isExpanded, canBeginDrag?() != false else { return }
         if let link {
             let links = [link,companion].compactMap { $0 }
@@ -682,16 +659,9 @@ final class WindowPair {
                 return
             }
             dragSnapshot = zip(drag.windows,drag.original).map { WindowPlacementSnapshot($0,frame:$1,displayID:drag.displayID) }
-            linkedDrag = drag
-            if companion != nil {
-                junctionResize = JunctionResize(drag)
-                lastJunctionBadgeUpdate = -.infinity
-            }
+            lastJunctionBadgeUpdate = -.infinity
             outer = drag.original.reduce(CGRect.null) { $0.union($1) }
-            announcedLimits.removeAll()
-            lastPointerEvent = ProcessInfo.processInfo.systemUptime
-            lastMove = -.infinity
-            dragging = true
+            startTracking(DividerResize(drag))
             return
         }
         guard first.isUsable, second.isUsable, let l = first.frame, let r = second.frame,
@@ -700,106 +670,36 @@ final class WindowPair {
             hide()
             return
         }
-        startFrames = (l,r)
-        pairFrames = [l,r]
-        needsPairReadback = false
         dragSnapshot = [WindowPlacementSnapshot(first,frame:l), WindowPlacementSnapshot(second,frame:r)]
         outer = l.union(r)
-        let leading = axis.oriented(l).maxX, trailing = axis.oriented(r).minX
-        gap = max(0, trailing-leading)
-        lastPointerEvent = ProcessInfo.processInfo.systemUptime
-        pointerOffset = axis.position(point) - (leading+trailing)/2
-        lastMove = -.infinity
-        didResize = false
-        snap = DividerSnap.Tracking()
-        lastRequest = nil
-        retryAfter = -.infinity
-        dragLimits = .init()
+        startTracking(DividerResize([first,second],frames:[l,r],axis:axis,pointer:point))
+    }
+
+    private func startTracking(_ worker: DividerResize) {
         announcedLimits.removeAll()
-        dragging = true
-    }
-    private var tickInterval: TimeInterval { link == nil || companion != nil ? 1.0/60 : 1.0/45 }
-
-    private func queueResize(_ point: CGPoint, snapDisabled: Bool) {
-        guard dragging else { return }
-        let now = ProcessInfo.processInfo.systemUptime
-        lastPointerEvent = now
-        pendingInput = (point,snapDisabled)
-        scheduleResize(at:now)
-    }
-
-    private func scheduleResize(at now: TimeInterval) {
-        guard !junctionInFlight, pendingInput != nil else { return }
-        if now-lastMove >= tickInterval {
-            pendingResize?.cancel()
-            flushResize()
-        } else if pendingResize == nil {
-            let work = DispatchWorkItem { [weak self] in self?.flushResize() }
-            pendingResize = work
-            DispatchQueue.main.asyncAfter(deadline:.now()+max(0,lastMove+tickInterval-now),execute:work)
+        resizeWorker = worker
+        worker.start(on:panel.screen) { [weak self] result in
+            self?.showResize(result)
         }
+        dismissActions()
+        onDragBegan?()
     }
 
-    private func flushResize() {
-        pendingResize = nil
-        guard let input = pendingInput else { return }
-        pendingInput = nil
-        resize(at:input.point,snapDisabled:input.snapDisabled)
-    }
-
-    func resize(at point: CGPoint, snapDisabled option: Bool) {
-        guard dragging, pressedForDrag else { return }
-        let now = ProcessInfo.processInfo.systemUptime
-        lastPointerEvent = now
-        lastMove = now
-        if let junctionResize {
-            junctionInFlight = true
-            junctionResize.update(at:point,snapDisabled:option) { [weak self, weak junctionResize] drag,result in
-                guard let self, let junctionResize, self.junctionResize === junctionResize else { return }
-                self.junctionInFlight = false
-                self.showLinkedResize(drag,result:result)
-                self.scheduleResize(at:ProcessInfo.processInfo.systemUptime)
+    private func showResize(_ result: DividerResize.Result) {
+        switch result {
+        case let .pair(frames,limit,option):
+            if let limit, announcedLimits.insert(limit).inserted {
+                onMinimum?(dragSnapshot[limit].window,outer)
             }
-            return
+            place(frames[0],frames[1])
+            let a = axis.oriented(frames[0]).width, b = axis.oriented(frames[1]).width
+            let snapped = !option && DividerSnap.isSnapPoint(a,total:a+b)
+            showRatios([(axis,LinkedDivider.percentage(a,b),snapped)])
+        case let .linked(drag,update):
+            showLinkedResize(drag,result:update)
         }
-        if var drag = linkedDrag {
-            let result = drag.update(at:point,snapDisabled:option)
-            linkedDrag = drag
-            showLinkedResize(drag,result:result)
-            return
-        }
-        let span = axis.oriented(outer)
-        let raw = axis.position(point) - pointerOffset
-        let boundary = snap.resolve(raw,low:span.minX+gap/2,available:span.width-gap,disabled:option)
-        if boundary == lastRequest && now < retryAfter { return }
-        lastRequest = boundary
-        var settled = pairFrames
-        let windows = [first,second]
-        let ok = PairTransaction.apply(outer:outer,divider:boundary,gap:gap,
-                                       leftMin:min(160,axis.oriented(pairFrames[0]).width),
-                                       rightMin:min(160,axis.oriented(pairFrames[1]).width),axis:axis,limits:&dragLimits,
-                                       previous:needsPairReadback ? nil : (pairFrames[0],pairFrames[1]),
-                                       read:{ index in
-                                           guard let frame = windows[index].frame else { return nil }
-                                           settled[index] = frame
-                                           return frame
-                                       },
-                                       write:{ index,frame in windows[index].resize(from:settled[index],to:frame) },
-                                       shrink:{ index,size in _ = windows[index].setSize(size) })
-        needsPairReadback = !ok
-        retryAfter = now+(ok ? tickInterval : 0.08)
-        guard ok else { return }
-        if let index = dragLimits.limitingWindow(for:boundary,in:outer,gap:gap,axis:axis),
-           announcedLimits.insert(index).inserted { onMinimum?(windows[index],outer) }
-        pairFrames = settled
-        let a = settled[0], b = settled[1]
-        if let startFrames,
-           !Geometry.approximately(a,startFrames.0,tolerance:0.5) || !Geometry.approximately(b,startFrames.1,tolerance:0.5) { didResize = true }
-        place(a,b)
-        let l = axis.oriented(a), r = axis.oriented(b)
-        let snapped = !option && DividerSnap.isSnapPoint(l.width,total:l.width+r.width)
-        showRatios([(axis,LinkedDivider.percentage(l.width,r.width),snapped)])
     }
+
     private func showLinkedResize(_ drag: LinkedDividerDrag, result: LinkedDividerDrag.Update) {
         guard let link else { return }
         if let window = result.limit, let index = drag.windows.firstIndex(where:{ $0.id == window.id }),
@@ -817,57 +717,36 @@ final class WindowPair {
     }
 
     func finish(_ cancel: Bool) {
-        defer { geometrySession?.close(); geometrySession = nil }
-        guard dragging else { return }
-        pendingResize?.cancel()
-        if let junctionResize {
-            self.junctionResize = nil
-            junctionInFlight = false
-            if let frames = junctionResize.finish(cancel:cancel,input:pendingInput) {
-                finishChanges(dragSnapshot,actual:frames)
-            }
-            linkedDrag = nil
-        } else if !cancel { flushResize() }
-        pendingResize = nil
-        pendingInput = nil
-        retryAfter = -.infinity
-        if let drag = linkedDrag {
-            if cancel || !drag.verified { drag.rollback() }
-            else { finishChanges(dragSnapshot,actual:drag.current) }
-            linkedDrag = nil
-        }
-        // The final event can discover that one of the windows has closed.
-        guard dragging else { return }
-        if didResize, let frames = startFrames {
-            if cancel {
-                if first.isUsable { _ = first.setFrame(frames.0) }
-                if second.isUsable { _ = second.setFrame(frames.1) }
-            } else if let a = first.frame, let b = second.frame,
-                      Geometry.approximately(a,pairFrames[0],tolerance:2),
-                      Geometry.approximately(b,pairFrames[1],tolerance:2) {
-                finishChanges(dragSnapshot,actual:[a,b])
-            } else {
-                // A late reply on mouse-up should not jump back to the start of the drag.
-                if first.isUsable, second.isUsable,
-                   first.setFrame(pairFrames[0]), second.setFrame(pairFrames[1]) {
-                    finishChanges(dragSnapshot,actual:pairFrames)
-                }
+        guard let worker = resizeWorker else { return }
+        if cancel {
+            worker.cancel()
+            endGesture(cancel:true)
+        } else {
+            // Keep ownership until the final write is verified. The main
+            // thread remains free to draw the last acknowledged sample.
+            worker.finish { [weak self, weak worker] frames in
+                guard let self, let worker, self.resizeWorker === worker else { return }
+                if let frames { self.finishChanges(self.dragSnapshot,actual:frames) }
+                self.endGesture(cancel:false)
             }
         }
-        didResize = false
+    }
+
+    private func endGesture(cancel: Bool) {
+        resizeWorker = nil
+        geometrySession?.close()
+        geometrySession = nil
         dragSnapshot = []
         ratioBadges.forEach { $0.hide() }
-        dragging = false
         view.stopTracking()
         if cancel { hide() }
-        startFrames = nil
         onFinish?()
     }
     func recoverInterruptedDrag() {
-        guard dragging else { return }
+        guard let worker = resizeWorker, worker.isTracking else { return }
         // Do not query remote windows on the UI thread during an active resize.
-        guard ProcessInfo.processInfo.systemUptime - lastPointerEvent > 0.5 else { return }
-        let windows = linkedDrag?.windows ?? [first,second]
+        guard ProcessInfo.processInfo.systemUptime - worker.lastPointerEvent > 0.5 else { return }
+        let windows = dragSnapshot.map { $0.window }
         if !Accessibility.trusted || windows.contains(where:{ $0.isMinimized }) {
             finish(true)
             return
