@@ -463,21 +463,13 @@ final class WindowPair {
         let plan = PairSwap(first:beforeFirst,second:beforeSecond,axis:axis)
         let snapshots = [WindowPlacementSnapshot(first,frame:beforeFirst), WindowPlacementSnapshot(second,frame:beforeSecond)]
         let settings = Settings.shared.values.motion
-        if !settings.isEnabled {
-            let success = plan.commit(
-                read:{ [self] in ($0 == 0 ? first : second).frame },
-                write:{ [self] i, rect in (i == 0 ? first : second).setFrame(rect) }
-            )
-            didFinishPairAction(success:success,snapshots:snapshots,onFailure:onSwapFailure)
-            return
-        }
         let motion = WindowMotion(plan:plan,first:first,second:second,duration:settings.swapDuration) { [weak self] completed, success in
             guard let self, self.pairMotion === completed else { return }
             self.pairMotion = nil
             self.didFinishPairAction(success:success,snapshots:snapshots,onFailure:self.onSwapFailure)
         }
         pairMotion = motion
-        motion.start(on:screen)
+        motion.start(on:screen,animated:settings.isEnabled)
     }
 
     private func balanceWindows() {
@@ -620,8 +612,8 @@ final class WindowPair {
             result = drag.update(at:.zero,snapDisabled:false,percent:percent)
         }
         if let limited = result.limit { onMinimum?(limited,a.union(b)) }
-        if drag.verified { finishChanges(snapshots, actual:drag.current) }
-        else { drag.rollback(); onFailure?() }
+        if drag.verify(drag.current) { finishChanges(snapshots, actual:drag.current) }
+        else { drag.restore(drag.original); onFailure?() }
         onFinish?()
     }
 
@@ -670,9 +662,12 @@ final class WindowPair {
             hide()
             return
         }
-        dragSnapshot = [WindowPlacementSnapshot(first,frame:l), WindowPlacementSnapshot(second,frame:r)]
-        outer = l.union(r)
-        startTracking(DividerResize([first,second],frames:[l,r],axis:axis,pointer:point))
+        let divider = DividerLink(axis:axis,leading:[first],trailing:[second],
+                                   position:(axis.oriented(l).maxX+axis.oriented(r).minX)/2,cross:0...0)
+        guard let drag = LinkedDividerDrag(links:[divider],pointer:point) else { view.stopTracking(); return }
+        dragSnapshot = zip(drag.windows,drag.original).map { WindowPlacementSnapshot($0,frame:$1,displayID:drag.displayID) }
+        outer = drag.original[0].union(drag.original[1])
+        startTracking(DividerResize(drag,pair:true))
     }
 
     private func startTracking(_ worker: DividerResize) {
@@ -727,6 +722,7 @@ final class WindowPair {
             worker.finish { [weak self, weak worker] frames in
                 guard let self, let worker, self.resizeWorker === worker else { return }
                 if let frames { self.finishChanges(self.dragSnapshot,actual:frames) }
+                else { self.onFailure?() }
                 self.endGesture(cancel:false)
             }
         }

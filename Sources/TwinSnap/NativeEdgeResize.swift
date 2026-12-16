@@ -3,14 +3,17 @@ import ApplicationServices
 import TwinSnapCore
 
 /// Only invoked after repeated, conflicting measurements in a user-requested
-/// rotation. A live edge drag can have different constraints from an AX write.
-struct NativeEdgeResize {
-    // One input snapshot per rotation. User activity disarms both attempts.
-    private let movement = CGEventSource.counterForEventType(.hidSystemState,eventType:.mouseMoved)
+/// layout. A live edge drag can have different constraints from an AX write.
+final class NativeEdgeResize {
+    enum Failure { case input, edge, unsettled }
+    private(set) var failure: Failure?
+    private var movement: UInt32?
+    private let rightClicks = CGEventSource.counterForEventType(.hidSystemState,eventType:.rightMouseDown)
     private let keys = CGEventSource.counterForEventType(.hidSystemState,eventType:.keyDown)
     private let clicks = CGEventSource.counterForEventType(.hidSystemState,eventType:.leftMouseDown)
     private var inputChanged: Bool {
-        CGEventSource.counterForEventType(.hidSystemState,eventType:.mouseMoved) != movement ||
+        (movement.map { CGEventSource.counterForEventType(.hidSystemState,eventType:.mouseMoved) != $0 } ?? false) ||
+        CGEventSource.counterForEventType(.hidSystemState,eventType:.rightMouseDown) != rightClicks ||
         CGEventSource.counterForEventType(.hidSystemState,eventType:.keyDown) != keys ||
         CGEventSource.counterForEventType(.hidSystemState,eventType:.leftMouseDown) != clicks
     }
@@ -44,33 +47,77 @@ struct NativeEdgeResize {
 
     func apply(_ window: ManagedWindow, partner: ManagedWindow, target: CGRect,
                       axis: PairAxis, trailing: Bool, bounds: CGRect, cancelled: () -> Bool) -> Bool {
+        guard failure != .input else { return false }
+        failure = .edge
+        defer { if inputChanged || !idle { failure = .input } }
         guard let id = window.windowServerID, let partnerID = partner.windowServerID,
               idle, !inputChanged, !cancelled(), window.isUsable, partner.isUsable,
               let initial = window.frame,
               let plan = EdgeResizePlan(axis:axis,trailing:trailing,current:initial,target:target,bounds:bounds)
               else { return false }
-        let edge = plan.edge
-        guard let front = NSWorkspace.shared.frontmostApplication,
-              front.processIdentifier == partner.pid || front.processIdentifier == window.pid,
-              CGEventSource.secondsSinceLastEventType(.hidSystemState,eventType:.mouseMoved) >= 0.06 else { return false }
+        func pairIsFront() -> Bool {
+            guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return false }
+            return pid == partner.pid || pid == window.pid
+        }
+        guard pairIsFront() else { return false }
         _ = window.setPosition(plan.anchor.origin)
-        Thread.sleep(forTimeInterval:0.025)
-        guard let frame = window.frame, Geometry.approximately(frame,plan.anchor,tolerance:0.49) else { return false }
-        let covering = owner(at:edge)
-        if covering == partnerID || (covering == id && hitsWindow(partner,at:edge)) {
-            guard !cancelled(), !inputChanged, idle else { return false }
-            guard let app = NSRunningApplication(processIdentifier:window.pid) else { return false }
-            app.activate(options:[])
-            _ = AXUIElementPerformAction(window.element,kAXRaiseAction as CFString)
-            for _ in 0..<10 {
-                Thread.sleep(forTimeInterval:0.015)
-                if owner(at:edge) == id, hitsWindow(window,at:edge) { break }
+        let candidates = [CGFloat(0.65),0.35,0.5,0.75,0.25].compactMap {
+            EdgeResizePlan(axis:axis,trailing:trailing,current:initial,target:target,
+                           bounds:bounds,crossFraction:$0)
+        }
+        var selected: EdgeResizePlan?
+        var raised = false
+        let frame = plan.anchor
+        for _ in 0..<12 {
+            Thread.sleep(forTimeInterval:0.015)
+            guard !cancelled(), idle, !inputChanged, pairIsFront() else { return false }
+            guard let current = window.frame, Geometry.approximately(current,frame,tolerance:0.49) else { continue }
+            let visible = VisibleWindow.list().filter { $0.layer >= 0 && $0.layer < 20 }
+            var coveredByPartner = false
+            for candidate in candidates {
+                let point = candidate.edge
+                let covering = visible.first { $0.rect.contains(point) }?.id
+                if covering == id && hitsWindow(window,at:point) {
+                    selected = candidate
+                    break
+                }
+                if covering == partnerID || (covering == id && hitsWindow(partner,at:point)) {
+                    coveredByPartner = true
+                }
+            }
+            if selected != nil { break }
+            if coveredByPartner && !raised {
+                guard !cancelled(), !inputChanged, idle, pairIsFront(),
+                      let app = NSRunningApplication(processIdentifier:window.pid) else { return false }
+                raised = true
+                app.activate(options:[])
+                _ = AXUIElementPerformAction(window.element,kAXRaiseAction as CFString)
             }
         }
-        // Never click through a covering app, modal sheet, or moved window.
-        guard owner(at:edge) == id, hitsWindow(window,at:edge), window.isUsable,
-              let current = window.frame, Geometry.approximately(current,frame,tolerance:0.49),
-              let cursor = CGEvent(source:nil)?.location, idle, !inputChanged, !cancelled() else { return false }
+        guard let selected, pairIsFront() else { return false }
+        let edge = selected.edge
+        // Resolve and raise the window before sampling pointer motion. A mouse
+        // move during preparation must not cancel an as-yet unstarted drag.
+        // Clicks, keys and any movement after arming still veto both attempts.
+        if movement == nil {
+            let deadline = ProcessInfo.processInfo.systemUptime + 0.55
+            while ProcessInfo.processInfo.systemUptime < deadline {
+                guard !cancelled(), idle, !inputChanged, pairIsFront() else { return false }
+                let count = CGEventSource.counterForEventType(.hidSystemState,eventType:.mouseMoved)
+                if CGEventSource.secondsSinceLastEventType(.hidSystemState,eventType:.mouseMoved) >= 0.12 {
+                    guard owner(at:edge) == id, hitsWindow(window,at:edge), window.isUsable, partner.isUsable,
+                          let current = window.frame, Geometry.approximately(current,frame,tolerance:0.49)
+                          else { return false }
+                    if CGEventSource.counterForEventType(.hidSystemState,eventType:.mouseMoved) == count {
+                        movement = count
+                        break
+                    }
+                }
+                Thread.sleep(forTimeInterval:0.01)
+            }
+        }
+        guard movement != nil else { failure = .input; return false }
+        guard let cursor = CGEvent(source:nil)?.location, idle, !inputChanged, !cancelled() else { return false }
         let source = CGEventSource(stateID:.privateState)
         func event(_ type: CGEventType, _ point: CGPoint) -> CGEvent? {
             CGEvent(mouseEventSource:source,mouseType:type,mouseCursorPosition:point,mouseButton:.left)
@@ -80,9 +127,11 @@ struct NativeEdgeResize {
             cancelled() || inputChanged ||
                 [CGMouseButton.left,.right,.center].contains { CGEventSource.buttonState(.hidSystemState,button:$0) }
         }
-        guard !interrupted(), idle, owner(at:edge) == id,
+        guard !interrupted(), idle, owner(at:edge) == id, hitsWindow(window,at:edge),
+              window.isUsable, partner.isUsable,
               let checked = window.frame, Geometry.approximately(checked,frame,tolerance:0.49) else { return false }
         var position = edge
+        guard !interrupted(), idle, pairIsFront() else { return false }
         down.post(tap:.cgSessionEventTap)
         defer {
             up.location = position
@@ -93,13 +142,16 @@ struct NativeEdgeResize {
             }
         }
         // A small first movement engages the resize handle before the main stroke.
-        for point in plan.path {
+        for point in selected.path {
             Thread.sleep(forTimeInterval:0.012)
             guard !interrupted() else { return false }
             guard let drag = event(.leftMouseDragged,point) else { return false }
             position = point
             drag.post(tap:.cgSessionEventTap)
         }
+        if axis == .stacked { window.edgeOnlyFloor.height = initial.height }
+        else { window.edgeOnlyFloor.width = initial.width }
+        failure = .unsettled
         return true
     }
 }

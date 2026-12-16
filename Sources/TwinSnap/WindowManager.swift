@@ -735,7 +735,7 @@ final class WindowManager {
         }
         pair.onMinimum = { [weak self] window, area in
             guard let self, let display = Display.containing(area) else { return }
-            let message = L10n.text("{0} 창은 최소 크기라 더 작게 줄일 수 없습니다.",window.appName)
+            let message = L10n.text("{0} 창의 크기 제한으로 이 방향으로 더 조절할 수 없습니다.",window.appName)
             self.status?(message)
             self.showGroupNotice(message,on:display)
         }
@@ -867,12 +867,24 @@ final class WindowManager {
                     self.rotationNotice(L10n.text("창 크기에 맞춰 분할 비율을 조정했습니다."),on:display)
                 }
             case .constrained(let limits):
-                let detail = limits.keys.sorted().compactMap { i in
-                    limits[i].map { self.describeMinimum(windows[i],minimum:$0) }
-                }.joined(separator:"\n")
-                self.rotationNotice(L10n.text("창의 최소 크기 때문에 분할 방향을 전환할 수 없습니다."),detail:detail,on:display)
+                let sizes = windows.indices.map { index in
+                    targetAxis.oriented(CGRect(origin:.zero,size:limits[index] ?? .zero)).width
+                }
+                let available = targetAxis.oriented(plan.bounds).width
+                let shortage = Int(ceil(sizes[0]+sizes[1]-available))
+                let dimension = targetAxis == .stacked ? L10n.text("높이") : L10n.text("너비")
+                let detail = windows.indices.map { "\(windows[$0].appName) \(Int(sizes[$0]))pt" }
+                    .joined(separator:" + ") + " > \(Int(available))pt"
+                self.rotationNotice(L10n.text("현재 배치에 필요한 {0}보다 {1}pt 부족합니다.",dimension,String(shortage)),
+                                    detail:detail,on:display)
             case .rejected:
-                self.rotationNotice(L10n.text("창의 새 크기와 위치를 확인할 수 없어 방향 전환을 중단했습니다."),on:display)
+                let message: String
+                switch completed.rotationFailure {
+                case .input: message = L10n.text("창 테두리를 조절하는 중에 입력이 감지되어 전환을 중단했습니다.")
+                case .edge: message = L10n.text("창 테두리에 접근할 수 없습니다. 창을 가리는 항목을 닫고 다시 시도하세요.")
+                case .unsettled, nil: message = L10n.text("두 창이 겹치지 않도록 배치할 수 없어 방향 전환을 중단했습니다.")
+                }
+                self.rotationNotice(message,on:display)
             }
             self.refreshPairs()
         }

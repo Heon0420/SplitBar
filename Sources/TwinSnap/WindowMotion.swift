@@ -39,8 +39,7 @@ final class WindowMotion: NSObject {
     private var finished = false
     private let cancellation = DispatchWorkItem {}
     private var geometrySession: AXGeometrySession?
-    private var lastPositions: [CGPoint]
-    private var lastSizes: [CGSize]
+    private var lastFrames: [CGRect]
     private var fitting: GroupLayout.Fitting?
     private var fitRetries = 0
     private var animated = false
@@ -50,9 +49,10 @@ final class WindowMotion: NSObject {
 
     convenience init(plan: PairSwap, first: ManagedWindow, second: ManagedWindow, duration: CFTimeInterval,
                      completed: @escaping (WindowMotion, Bool) -> Void) {
+        let targets = plan.positionOnlyTargets ?? [plan.second,plan.first]
         self.init(windows:[first,second], transitions:[
-            FrameTransition(from:plan.first,to:plan.second,curve:.quick),
-            FrameTransition(from:plan.second,to:plan.first,curve:.quick)
+            FrameTransition(from:plan.first,to:targets[0],curve:.quick),
+            FrameTransition(from:plan.second,to:targets[1],curve:.quick)
         ], destination:.swap(plan), duration:duration) { motion, outcome in completed(motion,outcome.succeeded) }
     }
 
@@ -106,8 +106,7 @@ final class WindowMotion: NSObject {
         segmentDuration = duration
         self.fitting = fitting
         self.completed = completed
-        lastPositions = transitions.map { $0.from.origin }
-        lastSizes = transitions.map { $0.from.size }
+        lastFrames = origins
         ticks = DispatchSource.makeUserDataAddSource(queue:worker)
         super.init()
         ticks.setEventHandler { [weak self] in self?.advance() }
@@ -157,30 +156,25 @@ final class WindowMotion: NSObject {
 
         // Sample all windows at a single time. When an app is slow the dispatch
         // source coalesces refreshes for the whole layout, never individual edges.
-        let frames = transitions.map { $0.frame(at:progress) }
-        let positions = frames.map { CGPoint(x:$0.minX.rounded(),y:$0.minY.rounded()) }
-        let sizes = frames.map { CGSize(width:$0.width.rounded(),height:$0.height.rounded()) }
-        guard positions != lastPositions || sizes != lastSizes else { return }
-        let previousPositions = lastPositions, previousSizes = lastSizes
-        let success = applyFrame { [windows, destination] i in
-            let previous = CGRect(origin:previousPositions[i],size:previousSizes[i])
-            let target = CGRect(origin:positions[i],size:sizes[i])
+        let frames = transitions.map { $0.displayFrame(at:progress) }
+        guard frames != lastFrames else { return }
+        let success = applyFrame { [windows, destination, lastFrames] i in
+            let previous = lastFrames[i], target = frames[i]
             guard previous != target else { return true }
             switch destination {
-            case .group, .rotation:
+            case .group, .rotation, .swap:
                 // A rejected intermediate frame is handled by final group fitting.
                 windows[i].resizeForMotion(from:previous,to:target)
                 return true
-            case .exactFrames, .balance, .swap:
+            case .exactFrames, .balance:
                 return windows[i].resize(from:previous,to:target)
             case .placement:
-                if positions[i] != previousPositions[i] && !windows[i].setPosition(positions[i]) { return false }
-                return sizes[i] == previousSizes[i] || windows[i].setSize(sizes[i])
+                if target.origin != previous.origin && !windows[i].setPosition(target.origin) { return false }
+                return target.size == previous.size || windows[i].setSize(target.size)
             }
         }
         guard success else { finish(shouldCommit:true); return }
-        lastPositions = positions
-        lastSizes = sizes
+        lastFrames = frames
     }
 
     private func applyFrame(_ move: (Int) -> Bool) -> Bool {
@@ -211,8 +205,7 @@ final class WindowMotion: NSObject {
         guard actual.count == windows.count else { return false }
         let remaining = segmentDuration - (CACurrentMediaTime() - started)
         transitions = zip(actual,targets).map { FrameTransition(from:$0,to:$1,curve:animated ? .continuation : .smooth) }
-        lastPositions = actual.map(\.origin)
-        lastSizes = actual.map(\.size)
+        lastFrames = actual
         started = CACurrentMediaTime()
         segmentDuration = min(duration,max(0.12,remaining))
         fitRetries += 1
@@ -243,19 +236,48 @@ final class WindowMotion: NSObject {
         _ = window.setPosition(target.origin)
     }
 
-    private func commitRotation(_ plan: Rotation) -> Rotation.Outcome {
-        let read: (Int) -> CGRect? = { self.windows[$0].frame }
+    private(set) var rotationFailure: NativeEdgeResize.Failure?
+
+    /// The solver expects leading/trailing order. A swap reverses the original
+    /// indices and group selection order is independent of the target slots.
+    private func commitPair(_ plan: Rotation, indices: [Int]) -> Rotation.Outcome {
+        let ordered = indices.map { windows[$0] }
         let resize = NativeEdgeResize()
-        let outcome = plan.commit(origins:origins,initial:finalTargets,read:read,
-            write:{ _ = self.writeFinal($0,$1) },recover:recoverRotationFrame,
+        let outcome = plan.commit(origins:indices.map { origins[$0] },initial:indices.map { transitions[$0].to },
+            read:{ ordered[$0].frame }, write:{ i,target in
+                let window = ordered[i]
+                if window.frame?.size == target.size { _ = window.setPosition(target.origin) }
+                else { _ = window.setFrame(target) }
+            },recover:{ self.recoverRotationFrame(indices[$0],$1) },
             wait:{ Thread.sleep(forTimeInterval:0.045) },
             edgeResize:{ i,target in
-                resize.apply(self.windows[i],partner:self.windows[1-i],target:target,
+                resize.apply(ordered[i],partner:ordered[1-i],target:target,
                     axis:plan.axis,trailing:i == 1,bounds:plan.bounds,cancelled:{ self.cancellation.isCancelled })
             }, cancelled:{ self.cancellation.isCancelled })
-        if case .placed = outcome { return outcome }
-        GroupLayout.restore(origins,read:read,write:writeFinal,recover:recoverRotationFrame)
+        rotationFailure = resize.failure
+        if case .placed(let actual) = outcome {
+            for (i,slot) in indices.enumerated() {
+                transitions[slot] = FrameTransition(from:origins[slot],to:actual[i])
+            }
+        }
         return outcome
+    }
+
+    private func commitRotation(_ plan: Rotation) -> Rotation.Outcome {
+        let outcome = commitPair(plan,indices:[0,1])
+        if case .placed = outcome { return outcome }
+        GroupLayout.restore(origins,read:{ self.windows[$0].frame },write:writeFinal,recover:recoverRotationFrame)
+        return outcome
+    }
+
+    private func commitSwap(_ swap: PairSwap) -> Bool {
+        guard let axis = swap.axis, swap.positionOnlyTargets != nil else {
+            return swap.commit(read:{ windows[$0].frame },write:writeFinal)
+        }
+        let plan = Rotation(axis:axis,targets:[transitions[1].to,transitions[0].to])
+        if case .placed = commitPair(plan,indices:[1,0]) { return true }
+        GroupLayout.restore(origins,read:{ self.windows[$0].frame },write:writeFinal,recover:recoverRotationFrame)
+        return false
     }
 
     private func commitPlacement() -> Bool {
@@ -271,7 +293,7 @@ final class WindowMotion: NSObject {
     private func commitDestination() -> Result? {
         switch destination {
         case .swap(let plan):
-            return .action(plan.commit(read:{ windows[$0].frame },write:writeFinal))
+            return .action(commitSwap(plan))
         case .balance(let plan):
             return .action(plan.commit(read:{ windows[$0].frame },write:writeFinal))
         case .rotation(let plan):
@@ -313,17 +335,61 @@ final class WindowMotion: NSObject {
         }
     }
 
+    /// Retry the affected row or column without disturbing a third window.
+    /// Only use rectangular slots with a shared cross-axis and verify the
+    /// complete group before accepting the result.
+    private func fitGroupPair(_ rejected: [GroupLayout.Mismatch]) -> Bool {
+        let slots = finalTargets
+        guard (2...3).contains(slots.count) else { return false }
+        for axis in PairAxis.allCases {
+            let frames = slots.map(axis.oriented)
+            for i in frames.indices {
+                for j in frames.indices where frames[i].maxX <= frames[j].minX {
+                    guard abs(frames[i].minY-frames[j].minY) <= 1,
+                          abs(frames[i].maxY-frames[j].maxY) <= 1,
+                          rejected.allSatisfy({ $0.index == i || $0.index == j }) else { continue }
+                    let plan = Rotation(axis:axis,targets:[slots[i],slots[j]])
+                    let others = slots.indices.filter { $0 != i && $0 != j }
+                    guard others.allSatisfy({ k in
+                        guard let frame = windows[k].frame else { return false }
+                        return !frame.intersects(plan.bounds) && Geometry.approximately(frame,slots[k],tolerance:1)
+                    }) else { continue }
+                    guard case .placed = commitPair(plan,indices:[i,j]) else { return false }
+                    let actual = windows.compactMap(\.frame)
+                    guard actual.count == slots.count, plan.accepts([actual[i],actual[j]]),
+                          others.allSatisfy({ k in
+                              Geometry.approximately(actual[k],slots[k],tolerance:1) &&
+                              !actual[k].intersects(actual[i]) && !actual[k].intersects(actual[j])
+                          }) else { return false }
+                    fitting = nil
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     private func finishGroup(in workArea: CGRect) -> GroupLayout.Outcome? {
         let read: (Int) -> CGRect? = { self.windows[$0].frame }
         let recover: (Int, CGRect) -> Void = { self.recoverGroupFrame($0,$1,workArea:workArea) }
+        if windows.count == 2 {
+            if fitGroupPair([]) { return .placed }
+            let mismatches = windows.indices.compactMap { i -> GroupLayout.Mismatch? in
+                guard let frame = read(i), !Geometry.approximately(frame,transitions[i].to,tolerance:0.5) else { return nil }
+                return GroupLayout.Mismatch(index:i,actual:frame)
+            }
+            GroupLayout.restore(origins,read:read,write:writeFinal,recover:recover)
+            return .failed(windows:mismatches)
+        }
         while fitting == nil || fitting?.targets != nil {
             // Intermediate sizes can lag while an app redraws. Learn constraints
             // only after committing and retrying the final frame.
             let result = GroupLayout.commit(transitions,read:read,write:writeFinal,
                                             settle:{ Thread.sleep(forTimeInterval:0.045) },recover:recover,
-                                            restoreOnFailure:fitting == nil)
-            guard fitting != nil, case .failed(let rejected) = result else { return result }
-            guard retarget(rejected,requested:finalTargets) else {
+                                            restoreOnFailure:false)
+            guard case .failed(let rejected) = result else { return result }
+            guard windows.count == 3, retarget(rejected,requested:finalTargets) else {
+                if windows.count == 3, fitGroupPair(rejected) { return .placed }
                 GroupLayout.restore(origins,read:read,write:writeFinal,recover:recover)
                 return result
             }

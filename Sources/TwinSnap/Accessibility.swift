@@ -99,6 +99,9 @@ final class ManagedWindow: Identifiable {
     var originalFrame: CGRect?
     var lastSnappedFrame: CGRect?
     var observedMinimum = CGSize.zero
+    // A live edge can reach a size which even an orthogonal AX resize
+    // would expand. Never promote this AX-only constraint to a layout floor.
+    var edgeOnlyFloor = CGSize.zero
     var windowServerID: CGWindowID?
 
     var appName: String { NSRunningApplication(processIdentifier:pid)?.localizedName ?? bundleID }

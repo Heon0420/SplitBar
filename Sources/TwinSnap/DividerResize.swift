@@ -100,32 +100,8 @@ extension ManagedWindow {
 /// AX writes can fail or clamp the requested size. Keep the last valid frames, and
 /// roll back the windows touched by this tick if the group no longer fits together.
 enum DividerFrames {
-    static func applyParallel(_ targets: [CGRect], windows: [ManagedWindow], previous: [CGRect],
-                              appGroups: [[Int]], junction: Bool = false) -> (frames: [CGRect], failed: Int?, minimum: CGSize?) {
-        guard appGroups.count > 1 else { return apply(targets,windows:windows,previous:previous,junction:junction) }
-        let lock = NSLock()
-        var actual = previous
-        var failures: [(Int,CGSize?)] = []
-        DispatchQueue.concurrentPerform(iterations:appGroups.count) { group in
-            let indices = appGroups[group]
-            let result = apply(indices.map { targets[$0] },windows:indices.map { windows[$0] },
-                               previous:indices.map { previous[$0] },junction:junction)
-            lock.lock()
-            if let index = result.failed { failures.append((indices[index],result.minimum)) }
-            else { for (index,frame) in zip(indices,result.frames) { actual[index] = frame } }
-            lock.unlock()
-        }
-        if let failure = failures.min(by:{ $0.0 < $1.0 }) {
-            for index in windows.indices where !Geometry.approximately(actual[index],previous[index],tolerance:1) {
-                _ = windows[index].resize(from:actual[index],to:previous[index])
-            }
-            return (previous,failure.0,failure.1)
-        }
-        return (actual,nil,nil)
-    }
-
     static func apply(_ targets: [CGRect], windows: [ManagedWindow], previous: [CGRect],
-                      sameDisplay: Bool = true, junction: Bool = false) -> (frames: [CGRect], failed: Int?, minimum: CGSize?) {
+                      sameDisplay: Bool = true) -> (frames: [CGRect], failed: Int?) {
         var actual = previous
         var touched: [Int] = []
         let changed = windows.indices.filter { !Geometry.approximately(previous[$0],targets[$0],tolerance:0.49) }
@@ -138,16 +114,8 @@ enum DividerFrames {
             let window = windows[index]
             let old = previous[index], target = targets[index]
             touched.append(index)
-            if junction { window.resizeForMotion(from:old,to:target) }
-            else { _ = sameDisplay ? window.resize(from:old,to:target) : window.setFrame(target) }
+            _ = sameDisplay ? window.resize(from:old,to:target) : window.setFrame(target)
             var frame = window.frame
-            func measuredMinimum() -> CGSize? {
-                guard let frame else { return nil }
-                let width = ResizeEvidence.minimum(requested:target.width,before:old.width,actual:frame.width) ?? 0
-                let height = ResizeEvidence.minimum(requested:target.height,before:old.height,actual:frame.height) ?? 0
-                return width == 0 && height == 0 ? nil : CGSize(width:width,height:height)
-            }
-            let firstRead = frame
             if sameDisplay, frame.map({ !Geometry.approximately($0,target,tolerance:2) }) ?? true {
                 // AX may apply a write while reporting failure or return its previous
                 // frame. Use the complete setter as a bounded fallback.
@@ -155,20 +123,16 @@ enum DividerFrames {
                 frame = window.frame
             }
             guard let frame, Geometry.approximately(frame,target,tolerance:2) else {
-                let candidate = measuredMinimum()
-                let width = candidate.map { abs(($0.width)-(firstRead?.width ?? 0)) <= 1 ? $0.width : 0 } ?? 0
-                let height = candidate.map { abs(($0.height)-(firstRead?.height ?? 0)) <= 1 ? $0.height : 0 } ?? 0
-                let minimum = width == 0 && height == 0 ? nil : CGSize(width:width,height:height)
                 for item in touched.reversed() {
                     guard let current = windows[item].frame,
                           !Geometry.approximately(current,previous[item],tolerance:1) else { continue }
                     _ = windows[item].resize(from:current,to:previous[item])
                 }
-                return (previous,index,minimum)
+                return (previous,index)
             }
             actual[index] = frame
         }
-        return (actual,nil,nil)
+        return (actual,nil)
     }
 }
 
@@ -179,11 +143,10 @@ struct LinkedDividerDrag {
     let displayID: CGDirectDisplayID?
     let pointer: CGPoint
     private let axes: [AxisDrag]
-    private var rejectedTargets: [CGRect]?
-    private var nextRetry = -Double.infinity
+    private var stopped: Int?
+    private let protectedSizes: [CGSize]
     private var minimums: [Int:CGSize] = [:]
     private var snaps: [DividerSnap.Tracking]
-    private let appGroups: [[Int]]
 
     private struct AxisDrag {
         let link: DividerLink
@@ -197,11 +160,10 @@ struct LinkedDividerDrag {
         var seen = Set<UUID>()
         windows = links.flatMap(\.windows).filter { seen.insert($0.id).inserted }
         guard windows.allSatisfy(\.isUsable) else { return nil }
-        let pids = windows.map(\.pid)
-        appGroups = Array(Dictionary(grouping:pids.indices,by:{ pids[$0] }).values)
         original = windows.compactMap(\.frame)
         guard original.count == windows.count else { return nil }
         current = original
+        protectedSizes = windows.map(\.edgeOnlyFloor)
         self.pointer = pointer
         snaps = links.map { _ in DividerSnap.Tracking() }
         displayID = original.first.flatMap { Display.containing($0)?.id }
@@ -230,7 +192,7 @@ struct LinkedDividerDrag {
             let limits: (Int) -> (span: CGFloat, minimum: CGFloat) = { [self] index in
                 let size = minimums[index] ?? .zero
                 let span = axis.oriented(original[index]).width
-                return (span,min(span,max(min(160,span),axis == .sideBySide ? size.width : size.height)))
+                return (span,max(min(160,span),axis == .sideBySide ? size.width : size.height))
             }
             let leading = axisDrag.leading.map(limits)
             let trailing = axisDrag.trailing.map(limits)
@@ -244,32 +206,35 @@ struct LinkedDividerDrag {
             for index in axisDrag.leading { targets[index] = LinkedDivider.resized(targets[index],along:axis,by:delta.rounded(),leading:true) }
             for index in axisDrag.trailing { targets[index] = LinkedDivider.resized(targets[index],along:axis,by:delta.rounded(),leading:false) }
         }
-        let now = ProcessInfo.processInfo.systemUptime
-        if targets != current && (rejectedTargets != targets || now >= nextRetry || percent != nil) {
-            let result = axes.count > 1
-                ? DividerFrames.applyParallel(targets,windows:windows,previous:current,appGroups:appGroups,junction:true)
-                : DividerFrames.apply(targets,windows:windows,previous:current)
-            current = result.frames
-            rejectedTargets = result.failed == nil ? nil : targets
-            nextRetry = now+0.08
-            if let index = result.failed, let minimum = result.minimum {
-                let previous = minimums[index] ?? .zero
-                minimums[index] = CGSize(width:max(previous.width,minimum.width),height:max(previous.height,minimum.height))
+        if let stopped {
+            limited = windows[stopped]
+        } else if targets != current {
+            if let index = targets.indices.first(where: {
+                DividerStep.requiresEdge(from:current[$0].size,to:targets[$0].size,floor:protectedSizes[$0])
+            }) {
                 limited = windows[index]
-            } else if result.failed != nil, axes.count > 1 {
-                // A window can refuse one dimension without exposing its minimum.
-                // Try each requested axis against the last settled layout.
-                for entry in axes {
-                    let axis = entry.link.axis
-                    let oneAxis = zip(targets,current).map { target, settled in
-                        let requested = axis.oriented(target)
-                        var frame = axis.oriented(settled)
-                        frame.origin.x = requested.minX
-                        frame.size.width = requested.width
-                        return axis.oriented(frame)
+            } else {
+                let members = windows
+                let result = DividerStep.apply(previous:current,targets:targets,
+                    read:{ members[$0].frame },
+                    size:{ _ = members[$0].setSize($1) },
+                    move:{ _ = members[$0].setPosition($1) },
+                    settle:{ Thread.sleep(forTimeInterval:0.009) })
+                switch result {
+                case .accepted(let frames):
+                    current = frames
+                case .blocked(let index,let floor):
+                    limited = windows[index]
+                    if floor == .zero {
+                        stopped = index
+                    } else {
+                        let old = minimums[index] ?? .zero
+                        minimums[index] = CGSize(width:max(old.width,floor.width),height:max(old.height,floor.height))
                     }
-                    let partial = DividerFrames.applyParallel(oneAxis,windows:windows,previous:current,appGroups:appGroups,junction:true)
-                    current = partial.frames
+                case .needsRepair(let index):
+                    // No further writes against stale frames during this gesture.
+                    stopped = index
+                    limited = windows[index]
                 }
             }
         }
@@ -283,89 +248,63 @@ struct LinkedDividerDrag {
         return (ratios,limited)
     }
 
-    var verified: Bool {
-        zip(windows,current).allSatisfy { window, expected in
-            window.frame.map { Geometry.approximately($0,expected,tolerance:2) } ?? false
-        }
+    func verify(_ frames: [CGRect]) -> Bool {
+        DividerStep.matches(windows.compactMap(\.frame),frames)
     }
 
-    func rollback() {
-        for (window, frame) in zip(windows,original) where window.frame.map({ !Geometry.approximately($0,frame,tolerance:0.49) }) == true {
-            _ = window.setFrame(frame)
+    @discardableResult
+    func restore(_ frames: [CGRect]) -> Bool {
+        for (window, frame) in zip(windows,frames) {
+            guard let actual = window.frame, actual != frame, window.isUsable else { continue }
+            if actual.size != frame.size { _ = window.setSize(frame.size) }
+            if window.frame?.origin != frame.origin { _ = window.setPosition(frame.origin) }
         }
+        return verify(frames)
+    }
+
+    func finish(cancel: Bool, cancelled: () -> Bool = { false }) -> [CGRect]? {
+        if cancel { _ = restore(original); return nil }
+        // A delayed AX reply may invalidate the last sample after mouse-up.
+        Thread.sleep(forTimeInterval:0.035)
+        if verify(current) { return current }
+        let repair = NativeEdgeResize()
+        if restore(current) {
+            Thread.sleep(forTimeInterval:0.025)
+            if verify(current) { return current }
+        }
+        // Some apps grow a perpendicular dimension even on a width-only AX
+        // write. Only recover an oversized window against a verified neighbour
+        // after release, never while the user is still dragging.
+        if !cancelled(), repairOvershoot(repair,cancelled:cancelled) { return current }
+        if current != original { _ = restore(original) }
+        return nil
+    }
+
+    private func repairOvershoot(_ repair: NativeEdgeResize, cancelled: () -> Bool) -> Bool {
+        let live = windows.compactMap(\.frame)
+        guard live.count == current.count else { return false }
+        let mismatched = live.indices.filter { !Geometry.approximately(live[$0],current[$0],tolerance:0.51) }
+        guard mismatched.count == 1, let i = mismatched.first else { return false }
+        for axis in PairAxis.allCases {
+            let target = axis.oriented(current[i]), actual = axis.oriented(live[i])
+            guard actual.width >= target.width+3, abs(actual.height-target.height) <= 1,
+                  abs(actual.minY-target.minY) <= 1, abs(actual.minX-target.minX) <= 2 else { continue }
+            for j in current.indices where j != i {
+                let trailing = axis.oriented(current[j]).minX < target.minX
+                let a = current[trailing ? j : i], b = current[trailing ? i : j]
+                guard axis.isAdjacent(a,b,maximumGap:32), !a.intersects(b) else { continue }
+                guard repair.apply(windows[i],partner:windows[j],target:current[i],axis:axis,
+                                   trailing:trailing,bounds:a.union(b),cancelled:cancelled) else { return false }
+                Thread.sleep(forTimeInterval:0.045)
+                return verify(current)
+            }
+        }
+        return false
     }
 
     func position(of link: DividerLink) -> CGFloat {
         guard let a = link.leading.first, let index = windows.firstIndex(where:{ $0.id == a.id }) else { return link.position }
         return link.position + link.axis.oriented(current[index]).width-link.axis.oriented(original[index]).width
-    }
-}
-
-/// Confined to the gesture queue. Only confirmed frames cross back to AppKit.
-private final class PairDrag {
-    let windows: [ManagedWindow]
-    let original: [CGRect]
-    let axis: PairAxis
-    let outer: CGRect
-    let gap: CGFloat
-    let pointerOffset: CGFloat
-    private var snap = DividerSnap.Tracking()
-    private var lastRequest: CGFloat?
-    private var retryAfter = -Double.infinity
-    private var pairFrames: [CGRect]
-    private var needsPairReadback = false
-    private var dragLimits = PairTransaction.Limits()
-
-    init(_ windows: [ManagedWindow], frames: [CGRect], axis: PairAxis, pointer: CGPoint) {
-        self.windows = windows
-        original = frames
-        pairFrames = frames
-        self.axis = axis
-        outer = frames[0].union(frames[1])
-        let leading = axis.oriented(frames[0]).maxX, trailing = axis.oriented(frames[1]).minX
-        gap = max(0,trailing-leading)
-        pointerOffset = axis.position(pointer) - (leading+trailing)/2
-    }
-
-    func update(at point: CGPoint, snapDisabled option: Bool) -> DividerResize.Result? {
-        let now = ProcessInfo.processInfo.systemUptime
-        let span = axis.oriented(outer)
-        let raw = axis.position(point) - pointerOffset
-        let boundary = snap.resolve(raw,low:span.minX+gap/2,available:span.width-gap,disabled:option)
-        if boundary == lastRequest && now < retryAfter { return nil }
-        lastRequest = boundary
-        var settled = pairFrames
-        let windows = self.windows
-        let ok = PairTransaction.apply(outer:outer,divider:boundary,gap:gap,
-                                       leftMin:min(160,axis.oriented(pairFrames[0]).width),
-                                       rightMin:min(160,axis.oriented(pairFrames[1]).width),axis:axis,limits:&dragLimits,
-                                       previous:needsPairReadback ? nil : (pairFrames[0],pairFrames[1]),
-                                       read:{ index in
-                                           guard let frame = windows[index].frame else { return nil }
-                                           settled[index] = frame
-                                           return frame
-                                       },
-                                       write:{ index,frame in windows[index].resize(from:settled[index],to:frame) },
-                                       shrink:{ index,size in _ = windows[index].setSize(size) })
-        needsPairReadback = !ok
-        retryAfter = ok ? .infinity : now+0.08
-        guard ok else { return nil }
-        pairFrames = settled
-        let limit = dragLimits.limitingWindow(for:boundary,in:outer,gap:gap,axis:axis)
-        return .pair(settled,limit,option)
-    }
-
-    func finish(cancel: Bool) -> [CGRect]? {
-        let expected = cancel ? original : pairFrames
-        var valid = true
-        for i in windows.indices {
-            let window = windows[i]
-            if let frame = window.frame, Geometry.approximately(frame,expected[i],tolerance:1) { continue }
-            guard window.isUsable, window.setFrame(expected[i]),
-                  let actual = window.frame, Geometry.approximately(actual,expected[i],tolerance:2)
-            else { valid = false; continue }
-        }
-        return cancel || !valid ? nil : expected
     }
 }
 
@@ -380,23 +319,20 @@ final class DividerResize {
     private let queue = DispatchQueue(label:"dev.splitbar.divider",qos:.userInteractive)
     private let apply: (Input) -> Result?
     private let settle: (Bool) -> [CGRect]?
+    private let cancellation = DispatchWorkItem {}
 
-    init(_ windows: [ManagedWindow], frames: [CGRect], axis: PairAxis, pointer: CGPoint) {
-        let pair = PairDrag(windows,frames:frames,axis:axis,pointer:pointer)
-        apply = { pair.update(at:$0.point,snapDisabled:$0.snapDisabled) }
-        settle = { pair.finish(cancel:$0) }
-    }
-
-    init(_ initial: LinkedDividerDrag) {
+    init(_ initial: LinkedDividerDrag, pair: Bool = false) {
         var drag = initial
         apply = { input in
             let result = drag.update(at:input.point,snapDisabled:input.snapDisabled)
+            if pair {
+                let limit = result.limit.flatMap { window in drag.windows.firstIndex { $0.id == window.id } }
+                return .pair(drag.current,limit,input.snapDisabled)
+            }
             return .linked(drag,result)
         }
-        settle = { cancel in
-            guard !cancel, drag.verified else { drag.rollback(); return nil }
-            return drag.current
-        }
+        let token = cancellation
+        settle = { drag.finish(cancel:$0,cancelled:{ token.isCancelled }) }
     }
 
     private var samples = DragSampler<Input>()
@@ -422,7 +358,7 @@ final class DividerResize {
 
     private func flush() {
         guard isTracking, let input = samples.take() else { return }
-        queue.async {
+        queue.async { [self] in
             let result = self.apply(input)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -439,13 +375,19 @@ final class DividerResize {
         clock = nil
         let input = samples.finish(cancel:false)
         queue.async {
-            if let input { _ = self.apply(input) }
+            guard !self.cancellation.isCancelled else { return }
+            let final = input.flatMap(self.apply)
             let frames = self.settle(false)
-            DispatchQueue.main.async { completed(frames) }
+            DispatchQueue.main.async {
+                if let final { self.present?(final) }
+                self.present = nil
+                completed(frames)
+            }
         }
     }
 
     func cancel() {
+        cancellation.cancel()
         clock?.stop()
         clock = nil
         present = nil
