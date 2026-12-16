@@ -1,8 +1,11 @@
 {
+  "현재 배치에 필요한 {0}보다 {1}pt 부족합니다.": ["현재 배치에 필요한 {0}보다 {1}pt 부족합니다.", "現在の配置では{0}が{1}pt不足しています。", "The current layout needs {1} pt more {0}.", "当前布局的{0}还差 {1}pt。", "Faltan {1} pt de {0} en la disposición actual."],
   "창 크기에 맞춰 분할 비율을 조정했습니다.": ["창 크기에 맞춰 분할 비율을 조정했습니다.", "ウインドウのサイズに合わせて分割比率を調整しました。", "SplitBar adjusted the split ratio to fit both windows.", "已根据窗口大小调整分屏比例。", "Se ajustó la proporción para que cupieran ambas ventanas."],
   "현재 배치에서는 분할 방향을 전환할 수 없습니다.": ["현재 배치에서는 분할 방향을 전환할 수 없습니다.", "現在の配置では分割方向を変更できません。", "This layout doesn’t allow a change in split direction.", "当前布局无法切换分屏方向。", "No se puede cambiar la orientación en esta disposición."],
   "창의 최소 크기 때문에 분할 방향을 전환할 수 없습니다.": ["창의 최소 크기 때문에 분할 방향을 전환할 수 없습니다.", "ウインドウの最小サイズのため分割方向を変更できません。", "The windows won’t fit in this direction at their minimum sizes.", "窗口的最小尺寸限制了分屏方向切换。", "El tamaño mínimo de las ventanas impide cambiar la orientación."],
-  "창의 새 크기와 위치를 확인할 수 없어 방향 전환을 중단했습니다.": ["창의 새 크기와 위치를 확인할 수 없어 방향 전환을 중단했습니다.", "新しいサイズと位置を確認できなかったため、分割方向の変更を中止しました。", "SplitBar couldn’t confirm the new window sizes and positions. The rotation was canceled.", "无法确认窗口的新大小和位置，已取消切换。", "Se canceló el cambio de orientación porque no se pudieron confirmar los tamaños y posiciones."],
+  "창 테두리를 조절하는 중에 입력이 감지되어 전환을 중단했습니다.": ["창 테두리를 조절하는 중에 입력이 감지되어 전환을 중단했습니다.", "操作を検出したため、ウインドウのサイズ変更を中止しました。", "Input interrupted window resizing. Rotation was canceled.", "检测到输入，已停止调整窗口大小。", "Se interrumpió el ajuste de la ventana al detectar actividad."],
+  "창 테두리에 접근할 수 없습니다. 창을 가리는 항목을 닫고 다시 시도하세요.": ["창 테두리에 접근할 수 없습니다. 창을 가리는 항목을 닫고 다시 시도하세요.", "ウインドウの端を操作できません。重なっている項目を閉じて再試行してください。", "Can't reach the window edge. Clear any overlapping items and try again.", "无法操作窗口边缘。请关闭遮挡窗口的项目后重试。", "No se puede acceder al borde. Cierra los elementos superpuestos e inténtalo de nuevo."],
+  "두 창이 겹치지 않도록 배치할 수 없어 방향 전환을 중단했습니다.": ["두 창이 겹치지 않도록 배치할 수 없어 방향 전환을 중단했습니다.", "ウインドウを重ねずに配置できないため、分割方向の変更を中止しました。", "Rotation stopped because the windows could not be arranged without overlap.", "无法将两个窗口无重叠地排列，已停止切换方向。", "No se pudieron colocar ambas ventanas sin superponerlas. Se canceló el cambio de orientación."],
   "분할 방향 전환이 중단되었습니다.": ["분할 방향 전환이 중단되었습니다.", "分割方向の変更が中断されました。", "The change in split direction was interrupted.", "分屏方向切换已中断。", "Se interrumpió el cambio de orientación."],
   "나란히 배치할 수 없어 창 3개를 T자로 배치했습니다.": ["나란히 배치할 수 없어 창 3개를 T자로 배치했습니다.", "横並びにできなかったため、3つのウインドウをT字に配置しました。", "The windows couldn’t fit side by side, so SplitBar arranged all three in a T shape.", "无法并排放下三个窗口，已改为 T 形排列。", "Las ventanas no cabían en fila y se colocaron las tres en forma de T."],
   "T자로 배치할 수 없어 창 3개를 나란히 배치했습니다.": ["T자로 배치할 수 없어 창 3개를 나란히 배치했습니다.", "T字に配置できなかったため、3つのウインドウを横並びにしました。", "The T-shaped layout didn’t fit, so SplitBar arranged all three windows side by side.", "无法采用 T 形排列，已将三个窗口改为并排放置。", "La disposición en T no cabía y se colocaron las tres ventanas en fila."],
@@ -1802,12 +1805,12 @@
     "无法应用目标尺寸或位置",
     "No se pudo aplicar el tamaño o la posición solicitados"
   ],
-  "{0} 창은 최소 크기라 더 작게 줄일 수 없습니다.": [
-    "{0} 창은 최소 크기라 더 작게 줄일 수 없습니다.",
-    "{0}のウインドウは最小サイズです。これ以上小さくできません。",
-    "The {0} window is at its minimum size.",
-    "{0} 窗口已达到最小尺寸，无法继续缩小。",
-    "La ventana de {0} ya está en su tamaño mínimo."
+  "{0} 창의 크기 제한으로 이 방향으로 더 조절할 수 없습니다.": [
+    "{0} 창의 크기 제한으로 이 방향으로 더 조절할 수 없습니다.",
+    "{0} のサイズ制限により、これ以上この方向に調整できません。",
+    "The {0} window can’t resize any further in this direction.",
+    "受 {0} 窗口大小限制，无法继续向此方向调整。",
+    "La ventana de {0} no admite más ajustes en esta dirección."
   ],
   "SplitBar 시작하기": [
     "SplitBar 시작하기",
