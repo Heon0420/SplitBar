@@ -16,6 +16,66 @@ func XCTAssertNil<T>(_ a:T?,file:StaticString = #file,line:UInt = #line) { XCTAs
 
 final class GeometryTests: XCTestCase {
     let screen = CGRect(x:0,y:25,width:1512,height:920)
+    func testDiagonalDragChecksTheIntermediateSizeBeforeAnyWrite() {
+        for axis in PairAxis.allCases {
+            func size(_ width: CGFloat,_ height: CGFloat) -> CGSize {
+                axis.oriented(CGRect(x:0,y:0,width:width,height:height)).size
+            }
+            let floor = size(0,536), small = size(1326,511)
+            XCTAssertTrue(DividerStep.requiresEdge(from:small,to:size(1240,599),floor:floor))
+            XCTAssertTrue(DividerStep.requiresEdge(from:small,to:size(1400,511),floor:floor))
+            XCTAssertFalse(DividerStep.requiresEdge(from:small,to:small,floor:floor))
+            XCTAssertFalse(DividerStep.requiresEdge(from:size(1326,536),to:size(1240,599),floor:floor))
+        }
+    }
+
+    func testDragAtMinimumNeverMovesTheRejectedWindowOrItsNeighbours() {
+        for axis in PairAxis.allCases {
+            let original = [CGRect(x:0,y:0,width:600,height:800),CGRect(x:602,y:0,width:500,height:800)].map(axis.oriented)
+            let targets = [CGRect(x:0,y:0,width:720,height:800),CGRect(x:722,y:0,width:380,height:800)].map(axis.oriented)
+            var writes = [Int]()
+            let result = DividerStep.apply(previous:original,targets:targets,read:{ original[$0] },
+                size:{ i,_ in writes.append(i) },move:{ _,_ in XCTAssertTrue(false,"No position changes at limit") },settle:{})
+            XCTAssertEqual(result,.blocked(1,axis.oriented(CGRect(x:0,y:0,width:500,height:0)).size))
+            XCTAssertEqual(writes,[1])
+        }
+    }
+
+    func testJunctionRejectionRestoresLastSplitInsteadOfRetryingOneAxis() {
+        let before = [CGRect(x:0,y:0,width:740,height:900),CGRect(x:742,y:0,width:600,height:400),
+                      CGRect(x:742,y:402,width:600,height:498)]
+        let target = [CGRect(x:0,y:0,width:820,height:900),CGRect(x:822,y:0,width:520,height:500),
+                      CGRect(x:822,y:502,width:520,height:398)]
+        var frames = before
+        let result = DividerStep.apply(previous:before,targets:target,read:{ frames[$0] },size:{ i,size in
+            frames[i].size = size
+            if i == 2 { frames[i].size.height = max(size.height,460) }
+        },move:{ _,_ in XCTAssertTrue(false,"No early moves") },settle:{})
+        XCTAssertEqual(result,.blocked(2,CGSize(width:0,height:460)))
+        XCTAssertEqual(frames,before)
+    }
+
+    func testDragDetectsFailedRollbackAndDelayedResponses() {
+        let before = [CGRect(x:0,y:0,width:600,height:510),CGRect(x:602,y:0,width:600,height:510)]
+        let target = [CGRect(x:0,y:0,width:640,height:510),CGRect(x:642,y:0,width:560,height:510)]
+        var frames = before
+        let failed = DividerStep.apply(previous:before,targets:target,read:{ frames[$0] },size:{ i,size in
+            frames[i].size = CGSize(width:size.width,height:536)
+        },move:{_,_ in XCTAssertTrue(false)},settle:{})
+        XCTAssertEqual(failed,.needsRepair(1))
+        XCTAssertEqual(frames[0],before[0])
+        frames = before
+        var pending = before
+        let ok = DividerStep.apply(previous:before,targets:target,read:{ frames[$0] },
+            size:{ pending[$0].size = $1 },move:{ pending[$0].origin = $1 },settle:{ frames = pending })
+        XCTAssertEqual(ok,.accepted(target))
+        XCTAssertEqual(frames,target)
+        let adjacent = [target[0],target[1].offsetBy(dx:-2,dy:0)]
+        frames = adjacent
+        frames[0].size.width += 0.5
+        XCTAssertFalse(DividerStep.matches(frames,adjacent))
+    }
+
     func testDragSamplerDropsStalePositionsAndFlushesMouseUp() {
         var samples = DragSampler<Int>()
         samples.submit(1)
@@ -234,6 +294,66 @@ final class GeometryTests: XCTestCase {
                 wait:{},edgeResize:{ _,_ in XCTAssertTrue(false); return false },cancelled:{ true })
             XCTAssertEqual(result,.rejected)
         }
+    }
+
+    func testRotationPartialEdgeUsesActualSizesAndLastRedraw() {
+        for height in [CGFloat(1014),1084,1107] {
+            let originals = [CGRect(x:0,y:0,width:854,height:height),CGRect(x:856,y:0,width:854,height:height)]
+            let half = floor((height-2)/2)
+            let targets = [CGRect(x:0,y:0,width:1710,height:half),CGRect(x:0,y:half+2,width:1710,height:height-half-2)]
+            let plan = Rotation(axis:.stacked,targets:targets)
+            var state = originals
+            var pending: CGRect?
+            var ticks = 0
+            func apply(_ i:Int,_ f:CGRect) {
+                state[i] = f
+                state[i].size.height = max(i == 0 ? 600 : 536,f.height)
+            }
+            let result = plan.commit(origins:originals,initial:targets,read:{ state[$0] },
+                write:apply,recover:apply,wait:{
+                    ticks += 1
+                    if let pending, ticks == 2 { state[1] = pending }
+                },edgeResize:{ i,f in
+                    if i == 1 {
+                        ticks = 0
+                        let span = max(484,f.height)
+                        pending = CGRect(x:0,y:height-span,width:1710,height:span)
+                    }
+                    return true
+                })
+            if height < 1084 {
+                XCTAssertEqual(result,.constrained([0:CGSize(width:0,height:600),1:CGSize(width:0,height:484)]))
+            } else {
+                XCTAssertEqual(result,.placed(state))
+                XCTAssertTrue(plan.accepts(state))
+            }
+        }
+    }
+
+    func testRotationReconfirmsChangedFloorBeforeUsingEdge() {
+        let originals = [CGRect(x:0,y:0,width:600,height:1107),CGRect(x:602,y:0,width:600,height:1107)]
+        let targets = [CGRect(x:0,y:0,width:1202,height:553),CGRect(x:0,y:555,width:1202,height:552)]
+        let plan = Rotation(axis:.stacked,targets:targets)
+        var state = originals
+        var smallRequests = 0
+        func apply(_ i: Int, _ target: CGRect) {
+            state[i] = target
+            if i == 0 { state[i].size.height = max(600,target.height) }
+            else if target.height < 536 {
+                smallRequests += 1
+                state[i].size.height = smallRequests <= 2 ? 536 : 547
+            }
+        }
+        let result = plan.commit(origins:originals,initial:targets,read:{ state[$0] },
+            write:apply,recover:apply,wait:{},edgeResize:{ i,f in
+                XCTAssertTrue(smallRequests >= 4)
+                XCTAssertEqual(i,1)
+                state[i] = f
+                return true
+            })
+        XCTAssertEqual(result,.placed(state))
+        XCTAssertTrue(plan.accepts(state))
+        XCTAssertEqual(state[1].height,505)
     }
 
     func testRotationRechecksTransient536BeforeDeclaringConflict() {
@@ -835,6 +955,55 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(frames[1], CGRect(x:-896,y:-80,width:776,height:290))
     }
 
+    func testGroupCommitRejectsOnePointOverlap() {
+        let slots = [CGRect(x:0,y:0,width:500,height:800),CGRect(x:500,y:0,width:500,height:800)]
+        var frames = slots
+        frames[0].size.width += 1
+        let result = GroupLayout.commit(slots.map { FrameTransition(from:$0,to:$0) },
+            read:{ frames[$0] },write:{ _,_ in false },restoreOnFailure:false)
+        if case .placed = result { XCTAssertTrue(false,"One point overlap must be corrected") }
+    }
+
+    func testFlexibleSwapUsesProvenSizesWithoutResize() {
+        for axis in PairAxis.allCases {
+            let pair = [CGRect(x:-400,y:30,width:600,height:1200),
+                        CGRect(x:202,y:30,width:505,height:1200)].map(axis.oriented)
+            let swap = PairSwap(first:pair[0],second:pair[1],axis:axis)
+            let moved = swap.positionOnlyTargets!
+            XCTAssertEqual(moved.map(\.size),pair.map(\.size))
+            XCTAssertEqual(axis.oriented(moved[1]).minX,-400)
+            XCTAssertEqual(axis.oriented(moved[0]).minX,107)
+            XCTAssertFalse(moved[0].intersects(moved[1]))
+            let reverse = PairSwap(first:moved[1],second:moved[0],axis:axis)
+            XCTAssertEqual(reverse.positionOnlyTargets!,[pair[1],pair[0]])
+        }
+    }
+
+    func testFlexibleGroupUsesGapBeforeRejectingThreeWindows() {
+        let slots = GroupLayout.equalThirds.slotFrames(in:CGRect(x:0,y:0,width:1500,height:800),gap:8,margin:0)
+        let sizes = Dictionary(uniqueKeysWithValues:slots.indices.map { ($0,CGSize(width:500,height:300)) })
+        let frames = GroupLayout.fitTargets(slots,minimumSizes:sizes,gap:8)
+        XCTAssertEqual(frames?.map(\.width),[500,500,500])
+    }
+
+    func testFlexiblePairReusesUnchangedLimitAtTargetEdge() {
+        for axis in PairAxis.allCases {
+            let original = [CGRect(x:0,y:0,width:640,height:800),CGRect(x:400,y:0,width:600,height:800)].map(axis.oriented)
+            let slots = [CGRect(x:0,y:0,width:499,height:800),CGRect(x:501,y:0,width:499,height:800)].map(axis.oriented)
+            var state = original
+            func apply(_ i: Int, _ target: CGRect) {
+                var f = axis.oriented(target)
+                if i == 0 { f.size.width = max(640,f.width) }
+                state[i] = axis.oriented(f)
+            }
+            let plan = Rotation(axis:axis,targets:slots)
+            let result = plan.commit(origins:original,initial:slots,read:{ state[$0] },write:apply,recover:apply,wait:{})
+            XCTAssertEqual(result,.placed(state))
+            XCTAssertTrue(plan.accepts(state))
+            XCTAssertEqual(axis.oriented(state[1]).width,358)
+        }
+    }
+
     func testSwapKeepsNewOrderWhenDestinationIsBelowMinimum() {
         let original = [CGRect(x:30,y:30,width:280,height:600),CGRect(x:318,y:30,width:712,height:600)]
         for axis in PairAxis.allCases {
@@ -979,6 +1148,36 @@ final class GeometryTests: XCTestCase {
             XCTAssertTrue(next.minX >= previous.minX && next.width >= previous.width && next.height <= previous.height)
             previous = next
         }
+    }
+
+    func testDisplayFramesKeepSharedAndOuterEdgesAligned() {
+        let cross = CGRect(x:-100.5,y:-200.5,width:200,height:400)
+        XCTAssertEqual(FrameTransition(from:cross,to:cross).displayFrame(at:0.5).size,cross.size)
+        for axis in PairAxis.allCases {
+            let a = FrameTransition(from:axis.oriented(CGRect(x:-1300,y:30,width:751,height:800)),
+                                    to:axis.oriented(CGRect(x:-1300,y:30,width:354,height:800)))
+            let b = FrameTransition(from:axis.oriented(CGRect(x:-547,y:30,width:547,height:800)),
+                                    to:axis.oriented(CGRect(x:-944,y:30,width:944,height:800)))
+            for tick in 0...144 {
+                let time = CGFloat(tick)/144
+                let left = axis.oriented(a.displayFrame(at:time))
+                let right = axis.oriented(b.displayFrame(at:time))
+                XCTAssertEqual(right.minX-left.maxX,2)
+                XCTAssertEqual(right.maxX,0)
+            }
+        }
+    }
+
+    func testQuickSwapAdvancesMonotonicallyWithoutLargeMidpointJump() {
+        let before = CGRect(x:0,y:0,width:600,height:500)
+        let move = FrameTransition(from:before,to:before.offsetBy(dx:1000,dy:0),curve:.quick)
+        var last: CGFloat = 0
+        for tick in 1...100 {
+            let x = move.displayFrame(at:CGFloat(tick)/100).minX
+            XCTAssertTrue(x >= last && x-last <= 22)
+            last = x
+        }
+        XCTAssertEqual(last,1000)
     }
 
     func testQuickSwapHasStrongerMidpointAccelerationThanPlacement() {
