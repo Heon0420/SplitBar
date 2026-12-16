@@ -167,7 +167,19 @@ public struct PairBalance {
 public struct PairSwap {
     public let first: CGRect
     public let second: CGRect
-    private let axis: PairAxis?
+    public let axis: PairAxis?
+
+    /// Already adjacent windows are proof that these two spans fit. Keep each
+    /// app's live size, including sizes that an AX size write would invalidate.
+    public var positionOnlyTargets: [CGRect]? {
+        guard let axis else { return nil }
+        let a = axis.oriented(first), b = axis.oriented(second)
+        guard a.maxX <= b.minX, abs(a.minY-b.minY) <= 2, abs(a.maxY-b.maxY) <= 2 else { return nil }
+        var movedA = a, movedB = b
+        movedA.origin.x = b.maxX-a.width
+        movedB.origin.x = a.minX
+        return [axis.oriented(movedA),axis.oriented(movedB)]
+    }
 
     public init(first: CGRect, second: CGRect, axis: PairAxis? = nil) {
         self.first = first
@@ -236,6 +248,16 @@ public struct FrameTransition {
         self.curve = curve
     }
 
+    /// Quantize shared edges consistently. Rounding size separately from
+    /// origin can cause a stationary edge to wobble by one point.
+    public func displayFrame(at progress: CGFloat) -> CGRect {
+        let f = frame(at:progress)
+        // Round ties consistently on either side of the display origin.
+        func point(_ value: CGFloat) -> CGFloat { (value+0.5).rounded(.down) }
+        let x = point(f.minX), y = point(f.minY)
+        return CGRect(x:x,y:y,width:point(f.maxX)-x,height:point(f.maxY)-y)
+    }
+
     public func frame(at progress: CGFloat) -> CGRect {
         let t = min(max(progress,0),1)
         let t2 = t*t
@@ -244,8 +266,8 @@ public struct FrameTransition {
         case .smooth:
             eased = t2*t*(10+t*(-15+6*t))
         case .quick:
-            // Concentrate the speed through the middle, leaving both ends flat.
-            eased = t2*t2*t*(126+t*(-420+t*(540+t*(-315+70*t))))
+            // Keep a brisk swap with less peak speed and less time at rest.
+            eased = t2*t2*(35+t*(-84+t*(70-20*t)))
         case .continuation:
             // The window was already moving when its target changed.
             eased = t*(2-t)

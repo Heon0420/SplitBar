@@ -65,7 +65,8 @@ public struct Rotation {
                 next.removeValue(forKey:i)
             }
             guard observed.width > wanted.width+0.5,
-                  observed.width < start.width-1 || abs(observed.height-start.height) > 1 else { continue }
+                  observed.width < start.width-1 || abs(observed.height-start.height) > 1 ||
+                  abs(observed.minX-wanted.minX) <= 2 || abs(observed.maxX-wanted.maxX) <= 2 else { continue }
             next[i] = minimumSize(for:observed.width)
         }
         return next
@@ -97,6 +98,7 @@ public struct Rotation {
         }
         let order = spans.indices.sorted { spans[$0] < spans[$1] }
         var confirmed = Set<Int>()
+        var reduced = Set<Int>()
         for native in [false,true] {
             if native && (edgeResize == nil || confirmed.count != 2) { break }
             for i in order {
@@ -109,7 +111,7 @@ public struct Rotation {
                     let preferredSpan = i == 0 ? preferred : area.width-gap-preferred
                     // If the partner already shrank via its edge, keep that
                     // accepted size and fill the remaining space.
-                    let target = slot(i,length:confirmed.contains(other) ? min(width,max(1,preferredSpan)) : width)
+                    let target = slot(i,length:reduced.contains(other) ? width : min(width,max(1,preferredSpan)))
                     guard edgeResize?(i,target) == true else {
                         confirmed.remove(i)
                         continue
@@ -119,15 +121,38 @@ public struct Rotation {
                 }
                 wait()
                 guard !cancelled(), let frame = read(i) else { return .rejected }
-                let measured = axis.oriented(frame)
+                var measured = axis.oriented(frame)
+                // A redraw can change the apparent floor after the width changes.
+                // Confirm the new value independently before trying a live edge.
+                if !native, measured.width > available, abs(measured.width-spans[i]) > 0.5 {
+                    guard !cancelled() else { return .rejected }
+                    write(i,slot(i,length:width))
+                    wait()
+                    guard !cancelled(), let updated = read(i) else { return .rejected }
+                    let settled = axis.oriented(updated)
+                    if abs(settled.width-measured.width) <= 0.5 { spans[i] = settled.width }
+                    measured = settled
+                }
                 guard abs(measured.height-area.height) <= 2 else { return .rejected }
+                if native {
+                    // A live drag may stop between the AX floor and the request.
+                    // Wait for the final redraw before using its size for the partner.
+                    wait()
+                    guard !cancelled(), let final = read(i) else { return .rejected }
+                    let settled = axis.oriented(final)
+                    guard abs(settled.height-area.height) <= 2 else { return .rejected }
+                    if settled.width > available && abs(settled.width-measured.width) > 0.5 {
+                        wait()
+                        guard !cancelled(), let check = read(i),
+                              Geometry.approximately(check,final,tolerance:0.5) else { return .rejected }
+                    }
+                    if settled.width < spans[i] { reduced.insert(i) }
+                    spans[i] = settled.width
+                    measured = settled
+                }
                 if measured.width > available {
                     if abs(measured.width-spans[i]) <= 0.5 { confirmed.insert(i) }
-                    else {
-                        confirmed.remove(i)
-                        // A partial improvement can make the opposite edge feasible.
-                        if measured.width < spans[i] { spans[i] = measured.width }
-                    }
+                    else { confirmed.remove(i) }
                     continue
                 }
                 confirmed.remove(i)
@@ -143,7 +168,8 @@ public struct Rotation {
                 if accepts(frames) { return .placed(frames) }
             }
         }
-        return confirmed.count == 2 ? .constrained(limits) : .rejected
+        guard confirmed.count == 2, spans[0]+spans[1] > area.width else { return .rejected }
+        return .constrained([0:minimumSize(for:spans[0]),1:minimumSize(for:spans[1])])
     }
 
     /// AX can return the requested size immediately and replace it on the next
@@ -175,7 +201,7 @@ public struct Rotation {
             let actual = sample()
             if accepts(actual) { return .placed(actual) }
             guard prior.count == 2, actual.count == 2 else {
-                if attempt == 0 { continue }
+                if attempt < 2 { continue }
                 return .rejected
             }
 
@@ -188,7 +214,7 @@ public struct Rotation {
                 targets = fitted
             } else if attempt == 0 {
                 targets = retryTargets(initial:initial,actual:actual)
-            } else { return .rejected }
+            } else if prior == actual { return .rejected }
         }
         return .rejected
     }

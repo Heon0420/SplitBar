@@ -218,8 +218,11 @@ public enum GroupLayout: String, CaseIterable {
 
     private static func fittedSegments(minima: [CGFloat], start: CGFloat, end: CGFloat, gap: CGFloat)
         -> [(origin: CGFloat, length: CGFloat)]? {
-        var available = end - start - CGFloat(minima.count - 1) * gap
-        guard minima.reduce(0,+) <= available else { return nil }
+        let slack = end-start-minima.reduce(0,+)
+        guard slack >= 0 else { return nil }
+        let gaps = CGFloat(minima.count-1)
+        let gap = gaps > 0 ? min(gap,floor(slack/gaps)) : 0
+        var available = end-start-gaps*gap
         var lengths = minima
         // Give larger minima their share first, then divide the remaining space evenly.
         let largestFirst = minima.indices.sorted { minima[$0] > minima[$1] }
@@ -282,9 +285,16 @@ public enum GroupLayout: String, CaseIterable {
 
     private static func mismatches(in transitions: [FrameTransition], read: (Int) -> CGRect?)
         -> [(Int, CGRect?)] {
-        transitions.indices.compactMap { i in
-            let frame = read(i)
-            if let frame, Geometry.approximately(frame,transitions[i].to) { return nil }
+        let frames = transitions.indices.map(read)
+        return transitions.indices.compactMap { i in
+            guard let frame = frames[i] else { return (i,nil) }
+            if frame == transitions[i].to { return nil }
+            // Rounding tolerance must not turn an overlap into a successful split.
+            let overlaps = frames.indices.contains { j in
+                i != j && !transitions[i].to.intersects(transitions[j].to) &&
+                    frames[j].map { frame.intersects($0) } == true
+            }
+            if !overlaps && Geometry.approximately(frame,transitions[i].to) { return nil }
             return (i,frame)
         }
     }
