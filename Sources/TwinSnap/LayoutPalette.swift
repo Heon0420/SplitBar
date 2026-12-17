@@ -3,13 +3,13 @@ import TwinSnapCore
 
 struct LayoutPalette: View {
     enum Action {
-        case layout(String), span(start: Int, count: Int)
+        case layout(String)
         case undo, expand, restoreExpansion
         case permission, settings, ignore, linked, pause, practice, help, about, updates, quit
     }
 
     private enum Category: String, CaseIterable, Identifiable {
-        case edges = "모서리", thirds = "3등분", sixths = "6등분"
+        case edges = "모서리", thirds = "3등분"
         var id: Self { self }
 
         var layouts: [WindowLayout] {
@@ -17,7 +17,6 @@ struct LayoutPalette: View {
             case .edges: return [.left,.right,.top,.bottom,.topLeft,.topRight,.bottomLeft,.bottomRight]
             case .thirds: return [.leftThird,.centerThird,.rightThird,.topThird,.middleThird,.bottomThird,
                                   .leftTwoThirds,.centerTwoThirds,.rightTwoThirds]
-            case .sixths: return [.sixth1,.sixth2,.sixth3,.sixth4,.sixth5,.sixth6]
             }
         }
     }
@@ -31,45 +30,82 @@ struct LayoutPalette: View {
     let canExpand: Bool
     let canRestoreExpansion: Bool
     let canCheckUpdates: Bool
+    let resize: () -> Void
     let perform: (Action) -> Void
     @ViewState private var category = Category.edges
     private var accent: Color { Color(nsColor:preferences.accentColor) }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewState private var showWindowTools = false
+
     var body: some View {
-        VStack(alignment:.leading,spacing:14) {
-            HStack(spacing:10) {
-                Image(nsImage:SplitBarBrand.inAppIcon(accent:preferences.accentColor))
-                    .resizable().scaledToFit().frame(width:38,height:38).accessibilityHidden(true)
-                VStack(alignment:.leading,spacing:2) {
-                    Text("SplitBar").font(.system(size:18,weight:.semibold))
-                    if paused { Text(L10n.text("일시 정지됨")).font(.caption).foregroundStyle(.secondary) }
+        VStack(alignment:.leading,spacing:7) {
+            HStack(alignment:.center,spacing:8) {
+                HStack(alignment:.center,spacing:5) {
+                    Circle().fill(paused ? Color.orange : trusted ? Color.green : Color.secondary)
+                        .frame(width:5,height:5).accessibilityHidden(true)
+                    Text(L10n.text(paused ? "일시 정지됨" : trusted ? "실행 중" : "권한 필요"))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                Spacer()
-                Button { perform(.updates) } label: { Image(systemName:"arrow.triangle.2.circlepath") }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(L10n.text("지금 업데이트 확인…")).help(L10n.text("지금 업데이트 확인…"))
-                    .disabled(!canCheckUpdates)
-                Button { perform(.settings) } label: { Image(systemName:"gearshape") }
-                    .buttonStyle(.borderless).accessibilityLabel(L10n.text("설정")).help(L10n.text("설정"))
+                Spacer(minLength:0)
                 controls
             }
+            .padding(.horizontal,7)
+            .frame(minHeight:23)
             if !trusted {
-                Button(L10n.text("손쉬운 사용 권한 설정")) { perform(.permission) }.buttonStyle(.borderedProminent)
+                menuRow(L10n.text("권한 설정"),"lock.shield",action:.permission)
             }
-            VStack(alignment:.leading,spacing:7) {
-                Text(L10n.text("여러 창 나누기")).font(.callout.weight(.semibold))
-                HStack(spacing:6) {
-                    ForEach(GroupLayout.allCases,id:\.self) { group in
-                        tile(title:group == .tiledThirds ? group.title : L10n.text("{0}분할", String(describing:group.windowCount)),id:group.numberedCommand,
-                             regions:group.unitRects,group:true)
-                    }
+            HStack(spacing:4) {
+                ForEach(GroupLayout.allCases,id:\.self) { group in
+                    tile(title:group == .tiledThirds ? L10n.text("T자 배치") : L10n.text("{0}분할", String(describing:group.windowCount)),
+                         id:group.numberedCommand,regions:group.unitRects,group:true)
                 }
             }
-            .padding(10)
-            .background(accent.opacity(0.08),in:RoundedRectangle(cornerRadius:12))
+            Divider()
+            menuRow(L10n.text("이전 배치 복원"),"arrow.uturn.backward",action:.undo)
+                .disabled(!trusted || !canUndo)
+            menuRow(L10n.text(paused ? "다시 시작" : "일시 정지"),paused ? "play" : "pause",action:.pause)
+            menuRow(L10n.text("설정"),"gearshape",shortcut:"⌘,",action:.settings)
+            menuRow(L10n.text("지금 업데이트 확인…"),"arrow.clockwise",action:.updates)
+                .disabled(!canCheckUpdates)
+            Divider()
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration:0.16)) { showWindowTools.toggle() }
+                resize()
+            } label: {
+                HStack {
+                    Label(L10n.text("현재 창 배치"),systemImage:"macwindow").font(.system(size:12))
+                    Spacer()
+                    Image(systemName:showWindowTools ? "chevron.up" : "chevron.down").font(.caption2)
+                }
+                .padding(.horizontal,7).frame(height:25).contentShape(Rectangle())
+            }
+            .buttonStyle(PaletteTileStyle())
+            if showWindowTools { windowTools }
+        }
+        .padding(9)
+        .fixedSize(horizontal:false,vertical:true)
+        .frame(width:324)
+        .background(Color(nsColor:.windowBackgroundColor))
+        .tint(accent)
+    }
 
+    private func menuRow(_ title: String, _ icon: String, shortcut: String? = nil, action: Action) -> some View {
+        Button { perform(action) } label: {
+            HStack(spacing:8) {
+                Image(systemName:icon).foregroundStyle(.secondary).frame(width:15)
+                Text(title).font(.system(size:12))
+                Spacer()
+                if let shortcut { Text(shortcut).foregroundStyle(.secondary) }
+            }
+            .padding(.horizontal,7).frame(height:25).contentShape(Rectangle())
+        }
+        .buttonStyle(PaletteTileStyle())
+    }
+
+    private var windowTools: some View {
+        VStack(alignment:.leading,spacing:7) {
             VStack(alignment:.leading,spacing:8) {
-                Text(L10n.text("현재 창 배치")).font(.callout.weight(.semibold))
                 HStack(spacing:4) {
                     ForEach(Category.allCases) { item in
                         let active = category == item
@@ -77,8 +113,8 @@ struct LayoutPalette: View {
                             Text(L10n.text(item.rawValue)).font(.system(size:12,weight:.medium))
                                 .lineLimit(1).minimumScaleFactor(0.85)
                                 .frame(maxWidth:.infinity,minHeight:24)
-                                .foregroundStyle(active ? Color(nsColor:preferences.accentForeground) : Color.primary)
-                                .background(active ? accent : Color.clear,in:RoundedRectangle(cornerRadius:6))
+                                .foregroundStyle(Color.primary)
+                                .background(active ? Color.primary.opacity(0.10) : Color.clear,in:RoundedRectangle(cornerRadius:6))
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -96,7 +132,6 @@ struct LayoutPalette: View {
                             tile(title:layout.title,id:layout.rawValue,regions:[unit])
                         }
                     }
-                    if category == .sixths { spanMenu }
                 }
             }
             .disabled(!trusted || paused)
@@ -108,39 +143,10 @@ struct LayoutPalette: View {
             }
             .disabled(!trusted || paused)
         }
-        .padding(15)
-        .fixedSize(horizontal:false,vertical:true)
-        .frame(width:400)
-        .background(Color(nsColor:.windowBackgroundColor))
-        .accentColor(accent)
-        .tint(accent)
-    }
-
-    private var spanMenu: some View {
-        Menu {
-            ForEach(2...5,id:\.self) { count in
-                Menu(L10n.text("{0}칸", String(count))) {
-                    ForEach(0...(6-count),id:\.self) { start in
-                        Button(L10n.text("{0}–{1}번 구역", String(start+1), String(start+count))) {
-                            perform(.span(start:start,count:count))
-                        }
-                    }
-                }
-            }
-        } label: {
-            Image(systemName:"rectangle.connected.to.line.below")
-                .frame(maxWidth:.infinity,minHeight:76)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .background(Color.primary.opacity(0.06),in:RoundedRectangle(cornerRadius:9))
-        .accessibilityLabel(L10n.text("연속 구역 배치"))
-        .help(L10n.text("연속 구역 배치"))
     }
 
     private var controls: some View {
         Menu {
-            Button(paused ? L10n.text("다시 시작") : L10n.text("일시 정지")) { perform(.pause) }
             Button(preferences.linkedResize ? L10n.text("경계 손잡이 끄기") : L10n.text("경계 손잡이 켜기")) { perform(.linked) }
             if let appName {
                 Button(appIgnored ? L10n.text("{0} 다시 포함", String(describing:appName)) : L10n.text("{0} 배치에서 제외", String(describing:appName))) { perform(.ignore) }
@@ -157,7 +163,6 @@ struct LayoutPalette: View {
                     }
                 }.disabled(!trusted || paused)
             }
-            Button(L10n.text("이전 배치 복원")) { perform(.undo) }.disabled(!trusted || !canUndo)
             if canExpand {
                 Button(L10n.text("선택한 창 임시 확장")) { perform(.expand) }
             }
@@ -167,7 +172,6 @@ struct LayoutPalette: View {
             Divider()
             Button(L10n.text("연습 창 열기")) { perform(.practice) }
             Button(L10n.text("도움말")) { perform(.help) }
-            Button(L10n.text("지금 업데이트 확인…")) { perform(.updates) }.disabled(!canCheckUpdates)
             Button(L10n.text("SplitBar 정보")) { perform(.about) }
             Divider()
             Button(L10n.text("SplitBar 종료")) { perform(.quit) }
@@ -179,26 +183,34 @@ struct LayoutPalette: View {
 
     private func tile(title: String, id: String, regions: [CGRect], group: Bool = false) -> some View {
         Button { perform(.layout(id)) } label: {
-            VStack(spacing:4) {
+            VStack(alignment:.center,spacing:4) {
                 Canvas { context, size in
                     let bounds = CGRect(origin:.zero,size:size).insetBy(dx:1,dy:1)
                     let outline = RoundedRectangle(cornerRadius:5).path(in:bounds)
-                    context.stroke(outline,with:.color(.secondary.opacity(0.5)),lineWidth:1)
+                    if !group { context.stroke(outline,with:.color(.secondary.opacity(0.5)),lineWidth:1) }
                     for region in regions {
                         let rect = CGRect(x:bounds.minX+region.minX*bounds.width,
                                           y:bounds.minY+region.minY*bounds.height,
                                           width:region.width*bounds.width,height:region.height*bounds.height).insetBy(dx:1.8,dy:1.8)
                         let shape = RoundedRectangle(cornerRadius:3).path(in:rect)
-                        context.fill(shape,with:.color(accent.opacity(group ? 0.74 : 0.55)))
+                        if group {
+                            context.stroke(shape,with:.color(.primary),lineWidth:1)
+                        } else {
+                            context.fill(shape,with:.color(accent.opacity(0.55)))
+                        }
                     }
-                }.frame(width:40,height:25)
-                Text(title).font(.system(size:12,weight:.medium))
-                    .multilineTextAlignment(.center).lineLimit(group ? 1 : 2).minimumScaleFactor(0.85)
-                    .padding(.horizontal,3).frame(height:group ? 15 : 28)
-                shortcutLabel(for:id)
+                }.frame(width:40,height:25,alignment:.center)
+                    .accessibilityHidden(true)
+                Text(title).font(.system(size:11,weight:.medium))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(group ? 1 : 2).minimumScaleFactor(0.85)
+                    .padding(.horizontal,4)
+                    .frame(maxWidth:.infinity,alignment:.center)
+                    .frame(height:group ? 17 : 26,alignment:.center)
+                if !group { shortcutLabel(for:id) }
             }
-            .frame(maxWidth:.infinity)
-            .frame(height:group ? 68 : 76)
+            .frame(maxWidth:.infinity,alignment:.center)
+            .frame(height:group ? 54 : 72,alignment:.center)
         }
         .buttonStyle(PaletteTileStyle())
         .disabled(!trusted || paused)
@@ -225,22 +237,29 @@ struct LayoutPalette: View {
             .frame(height:13)
     }
 
-    private func grid(columns: Int, rows: Int) -> [CGRect] {
-        (0..<(columns*rows)).map {
-            CGRect(x:Double($0%columns)/Double(columns),y:Double($0/columns)/Double(rows),
-                   width:1/Double(columns),height:1/Double(rows))
-        }
-    }
+
 }
 
 private struct PaletteTileStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(Color.primary.opacity(enabled ? 1 : 0.45))
-            .background(Color.primary.opacity(configuration.isPressed ? 0.15 : 0.06),
-                        in:RoundedRectangle(cornerRadius:9))
-            .contentShape(RoundedRectangle(cornerRadius:9))
+        PaletteButton(label:configuration.label,enabled:enabled,pressed:configuration.isPressed)
+    }
+}
+
+private struct PaletteButton<Content: View>: View {
+    let label: Content
+    let enabled: Bool
+    let pressed: Bool
+    @ViewState private var hovered = false
+
+    var body: some View {
+        label
+            .foregroundStyle(Color.primary.opacity(enabled ? 1 : 0.43))
+            .background(Color.primary.opacity(pressed ? 0.12 : hovered && enabled ? 0.065 : 0),
+                        in:RoundedRectangle(cornerRadius:6))
+            .contentShape(Rectangle())
+            .onHover { hovered = $0 }
     }
 }

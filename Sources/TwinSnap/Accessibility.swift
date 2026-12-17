@@ -217,6 +217,41 @@ final class Accessibility {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
     }
+    static var permissionPaneName: String {
+        if #available(macOS 27.3, *) { return L10n.text("시스템 및 앱 보호 기능 오버라이드") }
+        if #available(macOS 27, *) { return L10n.text("기기 제어 및 데이터 접근") }
+        return L10n.text("손쉬운 사용")
+    }
+
+    static var permissionInstructions: String {
+        L10n.text("시스템 설정 → 개인정보 보호 및 보안 → {0}에서 SplitBar를 선택하세요.",permissionPaneName)
+    }
+
+    static func openSettings() {
+        let workspace = NSWorkspace.shared
+        let appControlAnchor = "com.apple.preference.security?Privacy_Accessibility"
+        let accessibilityAnchor = "com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+        // On macOS 27 the legacy app-control anchor follows the permission used
+        // by window managers. Earlier versions expose the Accessibility pane.
+        let destinations = if #available(macOS 27, *) {
+            [appControlAnchor,"com.apple.settings.PrivacySecurity.extension?Privacy"]
+        } else {
+            [accessibilityAnchor,appControlAnchor]
+        }
+        for anchor in destinations {
+            if let url = URL(string:"x-apple.systempreferences:" + anchor), workspace.open(url) { return }
+        }
+
+        // Opening System Settings itself still lets users navigate manually if
+        // the deep link is unavailable.
+        if let settingsApp = workspace.urlForApplication(withBundleIdentifier:"com.apple.systempreferences") {
+            _ = workspace.open(settingsApp)
+        } else {
+            request()
+        }
+        Settings.shared.message = permissionInstructions
+    }
+
     func wrap(_ element: AXUIElement, recheck: Bool = false) -> ManagedWindow? {
         var pid: pid_t = 0; AXUIElementGetPid(element, &pid)
         guard pid != getpid(), let app = NSRunningApplication(processIdentifier: pid),

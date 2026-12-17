@@ -1,6 +1,10 @@
 import AppKit
 import TwinSnapCore
 
+enum AppBuild {
+    static let isDesignPreview = Bundle.main.object(forInfoDictionaryKey:"SplitBarDesignPreview") as? Bool ?? false
+}
+
 let app = NSApplication.shared
 if CommandLine.arguments.contains("--diagnose") {
     let data: [String:Any] = ["accessibilityTrusted":Accessibility.trusted,"bundle":Bundle.main.bundleIdentifier ?? "unbundled","displays":Display.all.map { ["name":$0.name,"frame":NSStringFromRect($0.frame),"visible":NSStringFromRect($0.visible)] },"macOS":ProcessInfo.processInfo.operatingSystemVersionString]

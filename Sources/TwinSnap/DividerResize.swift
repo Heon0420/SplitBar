@@ -178,7 +178,12 @@ struct LinkedDividerDrag {
         }
     }
 
-    typealias Update = (ratios: [(axis: PairAxis, percent: Int, snapped: Bool)], limit: ManagedWindow?)
+    typealias Ratios = [(axis: PairAxis, percent: Int, snapped: Bool)]
+    typealias Update = (ratios: Ratios, limit: ManagedWindow?)
+
+    var initialRatios: Ratios {
+        axes.map { ($0.link.axis, LinkedDivider.percentage($0.first,$0.second), false) }
+    }
 
     mutating func update(at point: CGPoint, snapDisabled: Bool, percent: Int? = nil) -> Update {
         var targets = original

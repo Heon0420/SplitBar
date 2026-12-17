@@ -242,7 +242,7 @@ final class WindowManager {
         groupRetry = nil
         guard !isAnimatingLayout, !pairs.values.contains(where: \.dragging) else { return }
         guard !paused else { status?(L10n.text("SplitBar이 일시 정지되어 있습니다.")); return }
-        guard Accessibility.trusted else { Accessibility.request(); status?(L10n.text("시스템 설정에서 SplitBar의 손쉬운 사용 권한을 켜 주세요.")); return }
+        guard Accessibility.trusted else { Accessibility.request(); status?(Accessibility.permissionInstructions); return }
         if command == Self.undoCommand { undoPlacement(); return }
         if let layout = GroupLayout(command:command) {
             // A group shortcut immediately after a placement supersedes that animation.
@@ -1023,13 +1023,6 @@ final class WindowManager {
             if firstThird == nil { firstThird = index }
             if let start = firstThird, abs(start-index) == 1 {
                 unit = portrait ? CGRect(x: 0,y: Double(min(start,index))/3,width: 1,height: 2.0/3) : CGRect(x: Double(min(start,index))/3,y: 0,width: 2.0/3,height: 1)
-            }
-            // Ultra-wide bottom edge exposes six equal columns; sliding combines any adjacent columns.
-            if screen.frame.width/screen.frame.height >= 2.5 {
-                let n = min(5,max(0,Int((mouse.x-screen.frame.minX)/screen.frame.width*6)))
-                if lastZone == nil { firstThird = n }
-                let start = firstThird ?? n
-                unit = CGRect(x: Double(min(start,n))/6,y: 0,width: Double(abs(start-n)+1)/6,height: 1)
             }
         } else { firstThird = nil }
         guard let unit else { pendingFrame = nil; preview.hide(); return }

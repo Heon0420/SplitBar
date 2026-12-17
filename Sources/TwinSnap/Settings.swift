@@ -72,6 +72,7 @@ struct CustomLayout: Codable, Identifiable, Equatable {
 }
 enum Accent: String, CaseIterable {
     case blue, mint, orange, purple, red, pink, yellow, green, teal, cyan, indigo, brown, coral, lime, navy
+    case black, graphite, slate, sand, lavender, rose, amber, forest
 
     var title: String {
         switch self {
@@ -90,6 +91,14 @@ enum Accent: String, CaseIterable {
         case .coral: return L10n.text("코랄")
         case .lime: return L10n.text("라임")
         case .navy: return L10n.text("네이비")
+        case .black: return L10n.text("블랙")
+        case .graphite: return L10n.text("그래파이트")
+        case .slate: return L10n.text("슬레이트")
+        case .sand: return L10n.text("샌드")
+        case .lavender: return L10n.text("라벤더")
+        case .rose: return L10n.text("로즈")
+        case .amber: return L10n.text("앰버")
+        case .forest: return L10n.text("포레스트")
         }
     }
 
@@ -110,6 +119,14 @@ enum Accent: String, CaseIterable {
         case .coral: return NSColor(srgbRed:0.91,green:0.34,blue:0.32,alpha:1)
         case .lime: return NSColor(srgbRed:0.48,green:0.70,blue:0.12,alpha:1)
         case .navy: return NSColor(srgbRed:0.23,green:0.37,blue:0.62,alpha:1)
+        case .black: return NSColor(srgbRed:0,green:0,blue:0,alpha:1)
+        case .graphite: return NSColor(srgbRed:0.3,green:0.32,blue:0.36,alpha:1)
+        case .slate: return NSColor(srgbRed:0.35,green:0.49,blue:0.6,alpha:1)
+        case .sand: return NSColor(srgbRed:0.72,green:0.58,blue:0.39,alpha:1)
+        case .lavender: return NSColor(srgbRed:0.64,green:0.53,blue:0.83,alpha:1)
+        case .rose: return NSColor(srgbRed:0.73,green:0.26,blue:0.43,alpha:1)
+        case .amber: return NSColor(srgbRed:0.92,green:0.58,blue:0.12,alpha:1)
+        case .forest: return NSColor(srgbRed:0.16,green:0.45,blue:0.35,alpha:1)
         }
     }
 }
@@ -139,8 +156,25 @@ enum GroupConstraintPolicy: String, Codable, CaseIterable {
     }
 }
 
+enum DarkAppearanceAccent: String, Codable, CaseIterable {
+    case keepSelected, black
+
+    var title: String {
+        L10n.text(self == .black ? "블랙으로 전환" : "선택한 색상 유지")
+    }
+}
+
 struct Preferences: Codable, Equatable {
-    var accentColor: NSColor { (Accent(rawValue:accent) ?? .blue).color }
+    // Optional storage allows settings from earlier versions to keep decoding.
+    var darkAppearanceAccent: DarkAppearanceAccent?
+
+    var selectedAccent: Accent { Accent(rawValue:accent) ?? .blue }
+    func effectiveAccent(isDark: Bool) -> Accent {
+        isDark && darkAppearanceAccent == .black ? .black : selectedAccent
+    }
+    var accentColor: NSColor {
+        effectiveAccent(isDark:NSApp?.effectiveAppearance.bestMatch(from:[.aqua,.darkAqua]) == .darkAqua).color
+    }
     var accentForeground: NSColor {
         guard let rgb = accentColor.usingColorSpace(.sRGB) else { return .white }
         func linear(_ channel: CGFloat) -> CGFloat {
@@ -220,6 +254,7 @@ struct Preferences: Codable, Equatable {
         handleHeight = defaults.handleHeight
         previewOpacity = defaults.previewOpacity
         accent = defaults.accent
+        darkAppearanceAccent = defaults.darkAppearanceAccent
     }
 
     mutating func sanitize() {
@@ -227,7 +262,10 @@ struct Preferences: Codable, Equatable {
         let defaults = Preferences()
         shortcuts.removeValue(forKey:"group4")
         shortcuts.removeValue(forKey:"equalQuadrants")
-        zoneCommands = zoneCommands.filter { $0.value != "group4" }
+        let retired = Set((1...6).map { "sixth\($0)" })
+        shortcuts = shortcuts.filter { !retired.contains($0.key) }
+        zoneCommands = zoneCommands.filter { $0.value != "group4" && !retired.contains($0.value) }
+        greenCommands.removeAll { retired.contains($0) }
         gap = bounded(gap,0,40,defaults.gap); margin = bounded(margin,0,80,defaults.margin)
         for layout in GroupLayout.allCases { shortcuts.removeValue(forKey:layout.rawValue) }
         if numberedGroupShortcutsMigrated != true {
@@ -278,10 +316,11 @@ final class Settings: ObservableObject {
     private var lastSync = Date.distantPast
     private var syncTimer: Timer?
     private init() {
-        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("SplitBar")
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let folder = appSupport.appendingPathComponent(AppBuild.isDesignPreview ? "SplitBar Design Preview" : "SplitBar")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         file = folder.appendingPathComponent("settings.json")
-        let legacy = folder.deletingLastPathComponent().appendingPathComponent("TwinSnap/settings.json")
+        let legacy = appSupport.appendingPathComponent(AppBuild.isDesignPreview ? "SplitBar/settings.json" : "TwinSnap/settings.json")
         let source = FileManager.default.fileExists(atPath:file.path) ? file : legacy
         values = (try? JSONDecoder().decode(Preferences.self, from: Data(contentsOf:source))) ?? Preferences()
         values.sanitize()

@@ -1,9 +1,18 @@
 import AppKit
 
 enum DividerActionIcon {
-    case rotate, swap, undo
+    case rotate, swap, undo, balance
 
     func image(label: String) -> NSImage {
+        if self == .balance {
+            let icon = NSImage(size:NSSize(width:18,height:18),flipped:false) { rect in
+                SplitBarBrand.menuBarIcon.draw(in:rect.insetBy(dx:0,dy:0.5))
+                return true
+            }
+            icon.isTemplate = true
+            icon.accessibilityDescription = label
+            return icon
+        }
         let image = NSImage(size:NSSize(width:18,height:18),flipped:false) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.saveGState()
@@ -15,6 +24,7 @@ enum DividerActionIcon {
             context.setLineJoin(.round)
 
             switch self {
+            case .balance: return false
             case .rotate:
                 context.beginTransparencyLayer(auxiliaryInfo:nil)
                 let rings = CGMutablePath()

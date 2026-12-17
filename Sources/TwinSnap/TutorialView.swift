@@ -23,7 +23,7 @@ struct TutorialView: View {
             }
             VStack(alignment:.leading,spacing:16) {
                 step("lock.shield", L10n.text("창 제어 허용"),
-                     L10n.text("시스템 설정의 손쉬운 사용에서 SplitBar를 허용하세요.")) {
+                     Accessibility.permissionInstructions) {
                     if trusted {
                         Label(L10n.text("권한 허용됨"),systemImage:"checkmark")
                             .font(.caption.weight(.medium)).foregroundStyle(.secondary)

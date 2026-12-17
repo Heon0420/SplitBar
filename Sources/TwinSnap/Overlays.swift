@@ -98,59 +98,37 @@ private final class DividerActionButton: NSButton {
 }
 
 private final class DividerActionControl: NSObject {
-    private let panel = PassivePanel(rect: .zero)
-    private let button: DividerActionButton
+    let button: DividerActionButton
+    private weak var panel: PassivePanel?
     private let label: String
     private var hint: PassivePanel?
     private var hintWork: DispatchWorkItem?
-    static let size: CGFloat = 28
     var perform: (() -> Void)?
     var whenUnavailable: (() -> Void)?
     private var available = true
-    var isPresented: Bool { panel.isPresented }
 
-    init(label: String, icon: DividerActionIcon? = nil, title: String = "") {
+    init(label: String, icon: DividerActionIcon? = nil, title: String, panel: PassivePanel) {
         self.label = label
+        self.panel = panel
         button = DividerActionButton(title:title,target:nil,action:nil)
         if let icon {
             button.image = icon.image(label:label)
-            button.imagePosition = .imageOnly
+            button.imagePosition = .imageLeading
         }
         super.init()
         button.target = self
         button.action = #selector(pressed)
-        button.isBordered = false
-        button.contentTintColor = .white
-        if !title.isEmpty {
-            button.attributedTitle = NSAttributedString(string:title,attributes:[
-                .font: NSFont.monospacedDigitSystemFont(ofSize:11,weight:.semibold),
-                .foregroundColor: NSColor.white
-            ])
-        }
+        button.bezelStyle = .recessed
+        button.isBordered = true
+        button.font = .systemFont(ofSize:11,weight:.medium)
         button.hoverChanged = { [weak self] inside in self?.updateHint(inside) }
         button.setAccessibilityLabel(label)
-        let content = NSView()
-        content.wantsLayer = true
-        content.layer?.cornerRadius = 9
-        content.layer?.borderWidth = 1
-        content.layer?.borderColor = NSColor.white.withAlphaComponent(0.3).cgColor
-        button.frame = CGRect(x:0,y:0,width:Self.size,height:Self.size)
-        content.addSubview(button)
-        panel.contentView = content
     }
 
     func setEnabled(_ enabled: Bool) {
         available = enabled
         button.isEnabled = enabled || whenUnavailable != nil
-        panel.contentView?.layer?.backgroundColor = Settings.shared.color.withAlphaComponent(enabled ? 1 : 0.44).cgColor
-    }
-
-    func show(at rect: CGRect?, enabled: Bool) {
-        guard let rect else { hide(animated:false); return }
-        setEnabled(enabled)
-        panel.setFrame(Geometry.flip(rect, primaryHeight: Display.primaryHeight), display: true, animate: false)
-        // Fade the fixed panel; its screen position is never part of the animation.
-        panel.reveal()
+        button.alphaValue = enabled ? 1 : 0.55
     }
 
     private func updateHint(_ inside: Bool) {
@@ -163,8 +141,9 @@ private final class DividerActionControl: NSObject {
     }
 
     private func showHint() {
-        guard isPresented else { return }
-        let buttonFrame = Geometry.flip(panel.frame,primaryHeight:Display.primaryHeight)
+        guard let panel, panel.isPresented else { return }
+        let anchor = panel.convertToScreen(button.convert(button.bounds,to:nil))
+        let buttonFrame = Geometry.flip(anchor,primaryHeight:Display.primaryHeight)
         guard buttonFrame.contains(Display.mouse) else { return }
         let tooltip: PassivePanel
         if let hint { tooltip = hint }
@@ -186,24 +165,17 @@ private final class DividerActionControl: NSObject {
             hint = tooltip
         }
         var frame = tooltip.frame
-        frame.origin = CGPoint(x:panel.frame.midX-frame.width/2,y:panel.frame.maxY+4)
+        frame.origin = CGPoint(x:anchor.midX-frame.width/2,y:anchor.maxY+4)
         if let screen = Display.containing(buttonFrame) {
             let visible = Geometry.flip(screen.visible,primaryHeight:Display.primaryHeight)
-            if frame.maxY > visible.maxY { frame.origin.y = panel.frame.minY-frame.height-4 }
+            if frame.maxY > visible.maxY { frame.origin.y = anchor.minY-frame.height-4 }
             frame = Geometry.clamp(frame,to:visible)
         }
         tooltip.setFrame(frame,display:true)
         tooltip.reveal(interactive:false,animated:false)
     }
 
-    func hide(animated: Bool = true) {
-        updateHint(false)
-        panel.conceal(animated:animated)
-    }
-
-    func contains(_ point: CGPoint) -> Bool {
-        isPresented && Geometry.flip(panel.frame, primaryHeight: Display.primaryHeight).contains(point)
-    }
+    func hideHint() { updateHint(false) }
 
     @objc private func pressed() {
         if available { perform?() }
@@ -214,40 +186,47 @@ private final class DividerActionControl: NSObject {
 private final class RatioBadge {
     private let panel = PassivePanel(rect:.zero)
     private let text = NSTextField(labelWithString:"")
-    private let background = NSVisualEffectView()
+    private let background = NSView(frame:CGRect(x:0,y:0,width:64,height:22))
+    private static let neutralFill = NSColor(white:0.15,alpha:0.96).cgColor
     private var lastPercent: Int?
-    private var highlighted = false
+    private var badgeAccent: NSColor?
+    private var badgeForeground: NSColor?
 
     init() {
         panel.hasShadow = false
-        background.material = .popover
-        background.blendingMode = .withinWindow
-        background.state = .active
+        panel.level = .popUpMenu
         background.wantsLayer = true
-        background.layer?.cornerRadius = 11
+        background.layer?.cornerRadius = 6
         background.layer?.masksToBounds = true
         text.font = .monospacedDigitSystemFont(ofSize:12,weight:.semibold)
         text.alignment = .center
-        text.frame = CGRect(x:0,y:3,width:48,height:17)
+        text.frame = CGRect(x:0,y:3,width:64,height:17)
         background.addSubview(text)
         panel.contentView = background
     }
 
     func show(_ percent: Int, at center: CGPoint, snapped: Bool) {
         if lastPercent != percent {
-            text.stringValue = percent.formatted(.percent.scale(1).precision(.fractionLength(0)))
+            text.stringValue = "\(percent) : \(100-percent)"
             lastPercent = percent
         }
-        if highlighted != snapped || !panel.isPresented {
-            highlighted = snapped
-            text.textColor = snapped ? Settings.shared.values.accentForeground : .labelColor
-            background.layer?.backgroundColor = snapped ? Settings.shared.color.cgColor : nil
+        if !panel.isPresented {
+            badgeAccent = nil
+            badgeForeground = nil
         }
-        let frame = CGRect(x:center.x-24,y:center.y-11,width:48,height:22)
+        if snapped && badgeAccent == nil {
+            badgeAccent = Settings.shared.color
+            badgeForeground = Settings.shared.values.accentForeground
+        }
+        let fill = snapped ? badgeAccent?.cgColor ?? Self.neutralFill : Self.neutralFill
+        if background.layer?.backgroundColor != fill { background.layer?.backgroundColor = fill }
+        let foreground = snapped ? badgeForeground ?? .white : .white
+        if text.textColor != foreground { text.textColor = foreground }
+        let frame = CGRect(x:center.x-32,y:center.y-11,width:64,height:22)
         if panel.isPresented {
             if panel.frame.origin != frame.origin { panel.setFrameOrigin(frame.origin) }
         } else {
-            panel.setFrame(frame,display:false)
+            panel.setFrame(frame,display:true)
             panel.reveal(interactive:false,animated:false)
         }
     }
@@ -300,9 +279,11 @@ final class DividerView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         bar.frame = frame
-        bar.cornerRadius = min(6, min(frame.width,frame.height)/2)
+        bar.cornerRadius = min(frame.width,frame.height)/2
+        bar.borderWidth = 0.75
+        bar.borderColor = NSColor.white.withAlphaComponent(0.44).cgColor
         for (index,dot) in dots.enumerated() {
-            let offset = CGFloat(index-1)*6
+            let offset = CGFloat(index-1)*5
             let x = bar.bounds.midX+(axis == .stacked ? offset : 0)
             let y = bar.bounds.midY+(axis == .sideBySide ? offset : 0)
             if junction {
@@ -321,6 +302,11 @@ final class DividerView: NSView {
         addTrackingArea(area)
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColor(animated:false)
+    }
+
     func syncAppearance() {
         let mouse = window.map { convert($0.convertPoint(fromScreen: NSEvent.mouseLocation),from:nil) }
         hovered = mouse.map(bounds.contains) ?? false
@@ -335,8 +321,14 @@ final class DividerView: NSView {
     func resetHover() { hovered = false; updateColor(animated: false) }
 
     private func updateColor(animated: Bool) {
-        let target = (hovered || pressOrigin != nil ? Settings.shared.color : NSColor.systemGray)
-            .withAlphaComponent(hovered || pressOrigin != nil ? 0.96 : 0.80).cgColor
+        let active = hovered || pressOrigin != nil
+        let neutral = NSColor(srgbRed:0.30,green:0.33,blue:0.38,alpha:1)
+        let target = (active ? Settings.shared.color : neutral).withAlphaComponent(active ? 1 : 0.88).cgColor
+        let dotColor = active ? Settings.shared.values.accentForeground : .white
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for dot in dots { dot.backgroundColor = dotColor.cgColor }
+        CATransaction.commit()
         guard bar.backgroundColor != target else { return }
         let previous = bar.presentation()?.backgroundColor ?? bar.backgroundColor
         CATransaction.begin()
@@ -408,12 +400,53 @@ final class WindowPair {
     let panel = PassivePanel(rect: .zero)
     let axis: PairAxis
     let view: DividerView
-    private struct ActionControls {
-        let swap = DividerActionControl(label:L10n.text("두 창의 자리 바꾸기"),icon:.swap)
-        let balance = DividerActionControl(label:L10n.text("두 창을 5:5로 되돌리기"),title:"5:5")
-        let rotate = DividerActionControl(label:L10n.text("분할 방향 전환"),icon:.rotate)
-        let undo = DividerActionControl(label:L10n.text("이전 배치 복원"),icon:.undo)
-        var ordered: [DividerActionControl] { [undo,balance,swap,rotate] }
+    private final class ActionControls {
+        let panel = PassivePanel(rect:.zero)
+        let swap: DividerActionControl
+        let balance: DividerActionControl
+        let rotate: DividerActionControl
+        let undo: DividerActionControl
+        var ordered: [DividerActionControl] { [swap,balance,rotate,undo] }
+
+        init() {
+            swap = DividerActionControl(label:L10n.text("두 창의 자리 바꾸기"),icon:.swap,title:L10n.text("교환"),panel:panel)
+            balance = DividerActionControl(label:L10n.text("두 창을 5:5로 되돌리기"),icon:.balance,title:"5:5",panel:panel)
+            rotate = DividerActionControl(label:L10n.text("분할 방향 전환"),icon:.rotate,title:L10n.text("방향"),panel:panel)
+            undo = DividerActionControl(label:L10n.text("이전 배치 복원"),icon:.undo,title:L10n.text("복원"),panel:panel)
+            let material = NSVisualEffectView()
+            material.material = .popover
+            material.blendingMode = .withinWindow
+            material.state = .active
+            material.wantsLayer = true
+            material.layer?.cornerRadius = 8
+            material.layer?.masksToBounds = true
+            let row = NSStackView(views:ordered.map(\.button))
+            row.spacing = 3
+            row.edgeInsets = NSEdgeInsets(top:4,left:5,bottom:4,right:5)
+            material.addSubview(row)
+            row.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                row.leadingAnchor.constraint(equalTo:material.leadingAnchor),
+                row.trailingAnchor.constraint(equalTo:material.trailingAnchor),
+                row.topAnchor.constraint(equalTo:material.topAnchor),
+                row.bottomAnchor.constraint(equalTo:material.bottomAnchor)
+            ])
+            panel.contentView = material
+            panel.setContentSize(row.fittingSize)
+        }
+
+        func show(around anchor: CGRect, enabled: [Bool]) {
+            guard let frame = Geometry.dividerToolbarFrame(around:anchor,in:Display.containing(anchor)?.visible,
+                                                           size:panel.frame.size) else { return }
+            for (control, active) in zip(ordered,enabled) { control.setEnabled(active) }
+            panel.setFrame(Geometry.flip(frame,primaryHeight:Display.primaryHeight),display:true)
+            panel.reveal()
+        }
+
+        func hide(animated: Bool) {
+            ordered.forEach { $0.hideHint() }
+            panel.conceal(animated:animated)
+        }
     }
     private var controls: ActionControls?
     var dragging: Bool { resizeWorker != nil }
@@ -575,7 +608,7 @@ final class WindowPair {
     }
 
     func refreshActionAvailability(using frames: [UUID:CGRect]) {
-        guard let menu = controls, menu.balance.isPresented || menu.swap.isPresented else { return }
+        guard let menu = controls, menu.panel.isPresented else { return }
         let actions = availability(using:frames)
         menu.swap.setEnabled(actions.swap)
         menu.balance.setEnabled(actions.balance)
@@ -584,18 +617,13 @@ final class WindowPair {
     private func toggleActions() {
         guard panel.isPresented else { return }
         let menu = actionControls()
-        if menu.ordered.contains(where: \.isPresented) { dismissActions(); return }
+        if menu.panel.isPresented { dismissActions(); return }
         onRevealActions?()
         let anchor = Geometry.flip(panel.frame,primaryHeight:Display.primaryHeight)
-        let frames = Geometry.dividerActionFrames(around:anchor,in:Display.containing(anchor)?.visible,
-                                                 size:DividerActionControl.size,gap:7)
         var current: [UUID:CGRect] = [:]
         for window in participatingWindows where current[window.id] == nil { current[window.id] = window.frame }
         let actions = availability(using:current)
-        let enabled = [canUndo?() == true,actions.balance,actions.swap,canRotate?() == true]
-        for (control, placement) in zip(menu.ordered,zip(frames,enabled)) {
-            control.show(at:placement.0,enabled:placement.1)
-        }
+        menu.show(around:anchor,enabled:[actions.swap,actions.balance,canRotate?() == true,canUndo?() == true])
     }
 
     func applyRatio(_ percent: Int) {
@@ -628,12 +656,13 @@ final class WindowPair {
     }
 
     func dismissActions(outside point: CGPoint? = nil, animated: Bool = true) {
-        guard let controls = controls?.ordered else { return }
+        guard let controls else { return }
         if let point {
-            let anchor = Geometry.flip(panel.frame, primaryHeight: Display.primaryHeight)
-            if anchor.contains(point) || controls.contains(where:{ $0.contains(point) }) { return }
+            let anchor = Geometry.flip(panel.frame,primaryHeight:Display.primaryHeight)
+            let toolbar = Geometry.flip(controls.panel.frame,primaryHeight:Display.primaryHeight)
+            if anchor.contains(point) || (controls.panel.isPresented && toolbar.contains(point)) { return }
         }
-        controls.forEach { $0.hide(animated:animated) }
+        controls.hide(animated:animated)
     }
 
     func begin(at point: CGPoint) {
@@ -653,7 +682,7 @@ final class WindowPair {
             dragSnapshot = zip(drag.windows,drag.original).map { WindowPlacementSnapshot($0,frame:$1,displayID:drag.displayID) }
             lastJunctionBadgeUpdate = -.infinity
             outer = drag.original.reduce(CGRect.null) { $0.union($1) }
-            startTracking(DividerResize(drag))
+            startTracking(DividerResize(drag),initialRatios:drag.initialRatios)
             return
         }
         guard first.isUsable, second.isUsable, let l = first.frame, let r = second.frame,
@@ -667,10 +696,10 @@ final class WindowPair {
         guard let drag = LinkedDividerDrag(links:[divider],pointer:point) else { view.stopTracking(); return }
         dragSnapshot = zip(drag.windows,drag.original).map { WindowPlacementSnapshot($0,frame:$1,displayID:drag.displayID) }
         outer = drag.original[0].union(drag.original[1])
-        startTracking(DividerResize(drag,pair:true))
+        startTracking(DividerResize(drag,pair:true),initialRatios:drag.initialRatios)
     }
 
-    private func startTracking(_ worker: DividerResize) {
+    private func startTracking(_ worker: DividerResize, initialRatios: LinkedDividerDrag.Ratios) {
         announcedLimits.removeAll()
         resizeWorker = worker
         worker.start(on:panel.screen) { [weak self] result in
@@ -678,6 +707,7 @@ final class WindowPair {
         }
         dismissActions()
         onDragBegan?()
+        showRatios(initialRatios)
     }
 
     private func showResize(_ result: DividerResize.Result) {
@@ -764,18 +794,25 @@ final class WindowPair {
         let anchor = axis.oriented(rect)
         placePanel(anchor)
     }
-    private func showRatios(_ values: [(axis: PairAxis, percent: Int, snapped: Bool)]) {
+    private func showRatios(_ values: LinkedDividerDrag.Ratios) {
         guard Settings.shared.values.splitRatioVisible else { ratioBadges.forEach { $0.hide() }; return }
-        while ratioBadges.count < values.count*2 { ratioBadges.append(RatioBadge()) }
-        let center = CGPoint(x:panel.frame.midX,y:panel.frame.midY)
-        for (index,value) in values.enumerated() {
-            let sideBySide = value.axis == .sideBySide
-            let offset: CGFloat = sideBySide ? 42 : 26
-            let a = CGPoint(x:center.x-(sideBySide ? offset : 0),y:center.y+(sideBySide ? 0 : offset))
-            let b = CGPoint(x:center.x+(sideBySide ? offset : 0),y:center.y-(sideBySide ? 0 : offset))
-            ratioBadges[index*2].show(value.percent,at:a,snapped:value.snapped)
-            ratioBadges[index*2+1].show(100-value.percent,at:b,snapped:value.snapped)
+        while ratioBadges.count < values.count { ratioBadges.append(RatioBadge()) }
+        let anchor = panel.frame
+        let screen = panel.screen?.visibleFrame
+        for (badge,value) in zip(ratioBadges,values) {
+            let verticalHandle = value.axis == .sideBySide
+            var center = verticalHandle
+                ? CGPoint(x:anchor.midX,y:anchor.minY-16)
+                : CGPoint(x:anchor.maxX+37,y:anchor.midY)
+            if let screen {
+                if verticalHandle && center.y-11 < screen.minY { center.y = anchor.maxY+16 }
+                if !verticalHandle && center.x+32 > screen.maxX { center.x = anchor.minX-37 }
+                center.x = min(max(center.x,screen.minX+32),screen.maxX-32)
+                center.y = min(max(center.y,screen.minY+11),screen.maxY-11)
+            }
+            badge.show(value.percent,at:center,snapped:value.snapped)
         }
+        for badge in ratioBadges.dropFirst(values.count) { badge.hide() }
     }
 
     func show(link: DividerLink, center: CGFloat, length: CGFloat = 0, companion: DividerLink? = nil, junction: CGPoint? = nil) {

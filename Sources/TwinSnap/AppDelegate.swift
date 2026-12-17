@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         NSApp.setActivationPolicy(.accessory)
         NSApp.applicationIconImage = SplitBarBrand.icon
         _ = Settings.shared
-        if !CommandLine.arguments.contains("--ui-smoke-test") && !CommandLine.arguments.contains("--integration-test") {
+        if !AppBuild.isDesignPreview && !CommandLine.arguments.contains("--ui-smoke-test") && !CommandLine.arguments.contains("--integration-test") {
             updates.startUpdater()
         }
         setupApplicationMenu()
@@ -55,8 +55,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         lastExternalApp = NSWorkspace.shared.frontmostApplication
         installerCleanup = InstallerCleanup()
-        installerCleanup?.start()
-        if !UserDefaults.standard.bool(forKey:Self.tutorialConfirmed),
+        if !AppBuild.isDesignPreview { installerCleanup?.start() }
+        if AppBuild.isDesignPreview { showSettings() }
+        else if !UserDefaults.standard.bool(forKey:Self.tutorialConfirmed),
            !CommandLine.arguments.contains("--integration-test"), !CommandLine.arguments.contains("--ui-smoke-test") {
             help()
         } else if !UserDefaults.standard.bool(forKey:"welcomed") || !Accessibility.trusted {
@@ -122,7 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         manager.trimUndoHistory()
         if menuLanguage != L10n.language {
             setupApplicationMenu()
-            settingsWindow?.title = L10n.text("SplitBar 설정")
+            if !AppBuild.isDesignPreview { settingsWindow?.title = L10n.text("SplitBar 설정") }
             closePalette()
             manager.stopOperations()
         }
@@ -157,7 +158,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                                     appIgnored:id.map { preferences.ignoredApps.contains($0) } ?? false,
                                     canUndo:manager.canUndo,canExpand:manager.hasExpansion == false && manager.expansionAction(for:window) != nil,
                                     canRestoreExpansion:manager.hasExpansion,
-                                    canCheckUpdates:updates.updater.canCheckForUpdates) { [weak self] action in
+                                    canCheckUpdates:!AppBuild.isDesignPreview && updates.updater.canCheckForUpdates,
+                                    resize:{ [weak popover] in
+            DispatchQueue.main.async { [weak popover] in
+                guard let popover, let view = popover.contentViewController?.view else { return }
+                view.layoutSubtreeIfNeeded()
+                popover.contentSize = view.fittingSize
+            }
+        }) { [weak self] action in
             guard let self else { return }
             self.closePalette()
             self.performPaletteAction(action,window:window,applicationID:id)
@@ -210,7 +218,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private func performPaletteAction(_ action: LayoutPalette.Action, window: ManagedWindow?, applicationID: String?) {
         switch action {
         case .layout(let id): manager.execute(id,window:window,animate:GroupLayout(command:id) != nil)
-        case .span(let start, let count): arrangeSpan(start:start,count:count,window:window)
         case .permission: permission()
         case .settings: showSettings()
         case .ignore:
@@ -227,14 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         case .quit: quit()
         }
     }
-    private func arrangeSpan(start: Int, count: Int, window: ManagedWindow?) {
-        guard let w = window, let frame = w.frame, let screen = Display.containing(frame), Accessibility.trusted, !manager.paused else { return }
-        let p = Settings.shared.values
-        guard !p.ignoredApps.contains(w.bundleID), w.isUsable else { return }
-        let unit = p.portraitThirds && screen.visible.height > screen.visible.width ? CGRect(x:0,y:Double(start)/6,width:1,height:Double(count)/6) : CGRect(x:Double(start)/6,y:0,width:Double(count)/6,height:1)
-        manager.apply(Geometry.fit(unit:unit,in:screen.visible,gap:p.gap,margin:p.margin),to:w)
-    }
-    @objc func permission() { Accessibility.request() }
+    @objc func permission() { Accessibility.openSettings() }
     @objc func toggleLinked() { Settings.shared.values.linkedResize.toggle(); Settings.shared.save() }
     @objc func togglePause() { userPaused.toggle(); manager.paused = userPaused || Settings.shared.magnetRunning; manager.cancelDrag(); manager.green.hide(); reload() }
     private func toggleIgnored(_ id: String) {
@@ -245,8 +245,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     @objc func showSettings() {
         if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
         if settingsWindow == nil {
-            let window = SplitBarSettingsWindow(contentRect:NSRect(x:0,y:0,width:840,height:690),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
-            window.title = L10n.text("SplitBar 설정"); window.minSize = NSSize(width:800,height:640); window.isReleasedWhenClosed = false
+            let window = SplitBarSettingsWindow(contentRect:NSRect(x:0,y:0,width:865,height:630),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
+            window.title = AppBuild.isDesignPreview ? "SplitBar · " + L10n.text("디자인 미리보기") : L10n.text("SplitBar 설정"); window.contentMinSize = NSSize(width:750,height:540)
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.isReleasedWhenClosed = false
             window.contentView = SettingsHostingView(rootView:SettingsView(updater:updates, recorderState: { [weak self] active in self?.recordingShortcut = active; self?.reload() },demo: { [weak self] in self?.openDemo() }))
             window.delegate = self
             window.center(); settingsWindow = window
