@@ -6,7 +6,6 @@ public enum Layout: String, CaseIterable, Codable, Identifiable {
     case leftThird, centerThird, rightThird, leftTwoThirds, centerTwoThirds, rightTwoThirds
     case nextDisplay, previousDisplay, maximize, center, restore
     case topThird, middleThird, bottomThird
-    case sixth1, sixth2, sixth3, sixth4, sixth5, sixth6
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -32,12 +31,6 @@ public enum Layout: String, CaseIterable, Codable, Identifiable {
         case .topThird: return L10n.text("위쪽 행")
         case .middleThird: return L10n.text("가운데 행")
         case .bottomThird: return L10n.text("아래쪽 행")
-        case .sixth1: return L10n.text("1번 구역")
-        case .sixth2: return L10n.text("2번 구역")
-        case .sixth3: return L10n.text("3번 구역")
-        case .sixth4: return L10n.text("4번 구역")
-        case .sixth5: return L10n.text("5번 구역")
-        case .sixth6: return L10n.text("6번 구역")
         }
     }
     /// All geometry uses Accessibility coordinates: primary-display top-left origin, y down.
@@ -62,12 +55,9 @@ public enum Layout: String, CaseIterable, Codable, Identifiable {
         case .middleThird: return CGRect(x: 0, y: 1.0/3, width: 1, height: 1.0/3)
         case .bottomThird: return CGRect(x: 0, y: 2.0/3, width: 1, height: 1.0/3)
         case .maximize: return CGRect(x: 0, y: 0, width: 1, height: 1)
-        case .sixth1, .sixth2, .sixth3, .sixth4, .sixth5, .sixth6:
-            let i = [Layout.sixth1, .sixth2, .sixth3, .sixth4, .sixth5, .sixth6].firstIndex(of: self)!
-            r = CGRect(x: Double(i)/6, y: 0, width: 1.0/6, height: 1)
         default: return nil
         }
-        if portrait && [.leftThird, .centerThird, .rightThird, .leftTwoThirds, .centerTwoThirds, .rightTwoThirds, .sixth1, .sixth2, .sixth3, .sixth4, .sixth5, .sixth6].contains(self) {
+        if portrait && [.leftThird, .centerThird, .rightThird, .leftTwoThirds, .centerTwoThirds, .rightTwoThirds].contains(self) {
             return CGRect(x: r.minY, y: r.minX, width: r.height, height: r.width)
         }
         return r
@@ -103,37 +93,20 @@ public enum Geometry {
         abs(a.minX-b.minX) <= tolerance && abs(a.minY-b.minY) <= tolerance &&
         abs(a.width-b.width) <= tolerance && abs(a.height-b.height) <= tolerance
     }
-    /// Places the four actions above, below, left and right. Near a display
-    /// edge the remaining space is used without covering the draggable anchor.
-    public static func dividerActionFrames(around anchor: CGRect, in bounds: CGRect?,
-                                           size: CGFloat, gap: CGFloat) -> [CGRect?] {
-        let above = CGRect(x:anchor.midX-size/2,y:anchor.minY-gap-size,width:size,height:size)
-        let below = CGRect(x:above.minX,y:anchor.maxY+gap,width:size,height:size)
-        let left = CGRect(x:anchor.minX-gap-size,y:anchor.midY-size/2,width:size,height:size)
-        let right = CGRect(x:anchor.maxX+gap,y:left.minY,width:size,height:size)
-        let preferred = [above,below,left,right]
-        guard let bounds, bounds.width >= size, bounds.height >= size else { return preferred.map(Optional.some) }
-        var used = [anchor]
-        var result: [CGRect?] = preferred.map { ideal in
-            guard bounds.contains(ideal) else { return nil }
-            used.append(ideal)
-            return ideal
-        }
-        for index in result.indices where result[index] == nil {
-            let ideal = preferred[index]
-            let offsets: [CGFloat] = [-1,0,1,-2,2]
-            let candidates = offsets.flatMap { x in offsets.map { y in
-                clamp(ideal.offsetBy(dx:x*(size+gap),dy:y*(size+gap)),to:bounds)
-            } }
-            let available = candidates.filter { candidate in
-                used.allSatisfy { !candidate.insetBy(dx:-2,dy:-2).intersects($0) }
-            }.min { a,b in
-                hypot(a.midX-ideal.midX,a.midY-ideal.midY) < hypot(b.midX-ideal.midX,b.midY-ideal.midY)
-            }
-            if let available { used.append(available) }
-            result[index] = available
-        }
-        return result
+    /// Positions a single toolbar around the divider without covering its drag target.
+    public static func dividerToolbarFrame(around anchor: CGRect, in bounds: CGRect?,
+                                           size: CGSize, gap: CGFloat = 5) -> CGRect? {
+        guard size.width > 0, size.height > 0 else { return nil }
+        let above = CGRect(x:anchor.midX-size.width/2,y:anchor.minY-gap-size.height,
+                           width:size.width,height:size.height)
+        guard let bounds else { return above }
+        guard size.width <= bounds.width, size.height <= bounds.height else { return nil }
+        let below = above.offsetBy(dx:0,dy:anchor.height+2*gap+size.height)
+        let left = CGRect(x:anchor.minX-gap-size.width,y:anchor.midY-size.height/2,
+                          width:size.width,height:size.height)
+        let right = left.offsetBy(dx:anchor.width+2*gap+size.width,dy:0)
+        return [above,below,left,right].lazy.map { clamp($0,to:bounds) }
+            .first { !$0.intersects(anchor) }
     }
 
     public static func isPair(left: CGRect, right: CGRect, maximumGap: CGFloat = 32) -> Bool {
