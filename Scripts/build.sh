@@ -34,9 +34,21 @@ fi
 swift build -c "$configuration" --arch arm64
 binary_dir="$(swift build -c "$configuration" --arch arm64 --show-bin-path)"
 app=".build/package/SplitBar.app"
+if [[ "${SPLITBAR_DESIGN_PREVIEW:-0}" == 1 ]]; then
+  app="dist/design-preview/SplitBar Design Preview.app"
+fi
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$binary_dir/SplitBar" "$app/Contents/MacOS/SplitBar"
 cp Resources/Info.plist "$app/Contents/Info.plist"
+if [[ "${SPLITBAR_DESIGN_PREVIEW:-0}" == 1 ]]; then
+  preview_plist="$app/Contents/Info.plist"
+  /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier dev.splitbar.design-preview' "$preview_plist"
+  /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName SplitBar Design Preview' "$preview_plist"
+  /usr/libexec/PlistBuddy -c 'Set :CFBundleName SplitBar Design Preview' "$preview_plist"
+  /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 55' "$preview_plist"
+  /usr/libexec/PlistBuddy -c 'Add :SplitBarDesignPreview bool true' "$preview_plist"
+  /usr/libexec/PlistBuddy -c 'Set :SUEnableAutomaticChecks false' "$preview_plist"
+fi
 sparkle_artifacts=(.build/artifacts/*/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework)
 framework="$app/Contents/Frameworks/Sparkle.framework"
 mkdir -p "$app/Contents/Frameworks"

@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-./Scripts/build.sh
+bash ./Scripts/build.sh
 app=".build/package/SplitBar.app"
 plist="$app/Contents/Info.plist"
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
@@ -14,7 +14,7 @@ if [[ "$public_key" != "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$pl
   printf '%s\n' 'The release signing key must match the public key in Resources/Info.plist.' >&2
   exit 1
 fi
-./Scripts/package-dmg.sh
+bash ./Scripts/package-dmg.sh
 # Isolate this release so previous disk images are never moved or re-signed.
 work="$(mktemp -d "$PWD/.build/appcast.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
