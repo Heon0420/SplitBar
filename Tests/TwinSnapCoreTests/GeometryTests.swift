@@ -223,26 +223,13 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(limits.leading,0)
     }
 
-    func testClickActionsSurroundDividerAndFitAtCorner() {
+    func testDividerToolbarAppearsAboveHandleOnNegativeDisplay() {
         let bounds = CGRect(x:-1200,y:24,width:1200,height:760)
         let center = CGRect(x:-620,y:370,width:24,height:60)
-        let cards = Geometry.dividerActionFrames(around:center,in:bounds,size:28,gap:7).compactMap { $0 }
-        XCTAssertEqual(cards.count,4)
-        if cards.count == 4 {
-            XCTAssertTrue(cards[0].maxY < center.minY)
-            XCTAssertTrue(cards[1].minY > center.maxY)
-            XCTAssertTrue(cards[2].maxX < center.minX)
-            XCTAssertTrue(cards[3].minX > center.maxX)
-        }
-        let corner = CGRect(x:-1200,y:24,width:24,height:60)
-        let fitted = Geometry.dividerActionFrames(around:corner,in:bounds,size:28,gap:7).compactMap { $0 }
-        XCTAssertEqual(fitted.count,4)
-        XCTAssertTrue(fitted.allSatisfy { bounds.contains($0) && !$0.intersects(corner) })
-        for i in fitted.indices {
-            XCTAssertTrue(fitted.indices.filter { $0 != i }.allSatisfy { !fitted[$0].intersects(fitted[i]) })
-        }
+        let frame = Geometry.dividerToolbarFrame(around:center,in:bounds,size:CGSize(width:236,height:29))
+        XCTAssertEqual(frame?.midX,center.midX)
+        XCTAssertEqual(frame?.maxY,center.minY-5)
     }
-
 
     func testRotationEdgeGeometryOnBothAxesAndNegativeDisplays() {
         for axis in PairAxis.allCases {
@@ -746,7 +733,7 @@ final class GeometryTests: XCTestCase {
     func testPortraitThirdsRotateOnlyThirds() {
         XCTAssertEqual(Layout.leftThird.unitRect(portrait:true),Layout.topThird.unitRect())
         XCTAssertEqual(Layout.left.unitRect(portrait:true),Layout.left.unitRect())
-        XCTAssertEqual(Layout.sixth6.unitRect(portrait:true)?.maxY,1)
+        XCTAssertNil(Layout(rawValue:"sixth6"))
     }
     func testTransferPreservesRelativeLayout() {
         let from = CGRect(x:-1920,y:-400,width:1920,height:1080),to = CGRect(x:0,y:25,width:1512,height:920)
@@ -1035,16 +1022,20 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(frames, [original[1],original[0],original[2]])
     }
 
-    func testFourActionsFitNearTopEdgeInBothOrientations() {
+    func testDividerToolbarFitsVisibleEdgesWithoutBlockingTheHandle() {
         let screen = CGRect(x:-800,y:30,width:800,height:600)
-        for bar in [CGRect(x:-400,y:35,width:24,height:100), CGRect(x:-450,y:35,width:100,height:24)] {
-            let buttons = Geometry.dividerActionFrames(around:bar,in:screen,size:28,gap:7).compactMap { $0 }
-            XCTAssertEqual(buttons.count,4)
-            XCTAssertTrue(buttons.allSatisfy { screen.contains($0) && !$0.intersects(bar) })
-            for (index,button) in buttons.enumerated() {
-                XCTAssertTrue(buttons.dropFirst(index+1).allSatisfy { !$0.intersects(button) })
-            }
+        let size = CGSize(width:236,height:29)
+        let bars = [CGRect(x:-400,y:35,width:24,height:100),CGRect(x:-800,y:30,width:100,height:24),
+                    CGRect(x:-28,y:598,width:24,height:24),CGRect(x:-420,y:31,width:24,height:597)]
+        for bar in bars {
+            let placement = Geometry.dividerToolbarFrame(around:bar,in:screen,size:size)
+            XCTAssertTrue(placement != nil)
+            guard let frame = placement else { continue }
+            XCTAssertTrue(screen.contains(frame))
+            XCTAssertFalse(frame.intersects(bar))
+            XCTAssertEqual(frame.size,size)
         }
+        XCTAssertNil(Geometry.dividerToolbarFrame(around:screen,in:screen,size:size))
     }
 
     func testBalanceRestoresFiftyFiftyForBothSplitDirections() {
