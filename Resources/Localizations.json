@@ -335,13 +335,6 @@
     "三等分",
     "Tercios"
   ],
-  "6등분": [
-    "6등분",
-    "6分割",
-    "Sixths",
-    "六等分",
-    "Sextos"
-  ],
   "일시 정지됨": [
     "일시 정지됨",
     "一時停止中",
@@ -390,27 +383,6 @@
     "Layout category",
     "布局类别",
     "Tipo de distribución"
-  ],
-  "연속 구역 배치": [
-    "연속 구역 배치",
-    "隣接する区画をまとめる",
-    "Combine adjacent zones",
-    "合并相邻区域",
-    "Combinar zonas contiguas"
-  ],
-  "{0}칸": [
-    "{0}칸",
-    "{0}区画",
-    "{0} zones",
-    "{0} 个区域",
-    "{0} zonas"
-  ],
-  "{0}–{1}번 구역": [
-    "{0}–{1}번 구역",
-    "区画 {0}–{1}",
-    "Zones {0}–{1}",
-    "区域 {0}–{1}",
-    "Zonas {0}–{1}"
   ],
   "다시 시작": [
     "다시 시작",
@@ -867,13 +839,6 @@
     "拖出已排列的窗口时恢复原始大小",
     "Restaurar el tamaño al arrastrar una ventana fuera de su zona"
   ],
-  "세로 화면에서는 3분할 / 6분할 방향 자동 전환": [
-    "세로 화면에서는 3분할 / 6분할 방향 자동 전환",
-    "縦長ディスプレイで3分割と6分割の向きを切り替える",
-    "Rotate thirds and sixths on portrait displays",
-    "在竖屏显示器上切换三等分和六等分方向",
-    "Girar tercios y sextos en pantallas verticales"
-  ],
   "메뉴 막대 아이콘 표시": [
     "메뉴 막대 아이콘 표시",
     "メニューバーアイコンを表示",
@@ -1042,12 +1007,12 @@
     "秒",
     "s"
   ],
-  "Control을 누른 채 드래그하면 스냅을 건너뜁니다. 아래쪽 가장자리를 따라 이동하면 1/3에서 2/3로 확장됩니다. 초광폭 화면은 최대 6칸을 이어 붙입니다.": [
-    "Control을 누른 채 드래그하면 스냅을 건너뜁니다. 아래쪽 가장자리를 따라 이동하면 1/3에서 2/3로 확장됩니다. 초광폭 화면은 최대 6칸을 이어 붙입니다.",
-    "Control を押しながらドラッグするとスナップしません。下端に沿って動かすと1/3から2/3に広がります。ウルトラワイドでは最大6区画を結合できます。",
-    "Hold Control while dragging to skip snapping. Slide along the bottom edge to extend from one third to two thirds. On ultrawide displays, combine up to six zones.",
-    "按住 Control 拖动可跳过贴靠。沿屏幕底部拖动可从三分之一扩展到三分之二。超宽屏最多可合并六个区域。",
-    "Mantén pulsada Control al arrastrar para omitir el ajuste. Desliza por el borde inferior para pasar de un tercio a dos tercios. En pantallas ultraanchas puedes combinar hasta seis zonas."
+  "Control을 누른 채 드래그하면 스냅을 건너뜁니다. 아래쪽 가장자리를 따라 이동하면 1/3에서 2/3로 확장됩니다.": [
+    "Control을 누른 채 드래그하면 스냅을 건너뜁니다. 아래쪽 가장자리를 따라 이동하면 1/3에서 2/3로 확장됩니다.",
+    "Control を押しながらドラッグするとスナップしません。下端に沿って動かすと1/3から2/3に広がります。",
+    "Hold Control while dragging to skip snapping. Slide along the bottom edge to extend from one third to two thirds.",
+    "按住 Control 拖动可跳过贴靠。沿屏幕底部拖动可从三分之一扩展到三分之二。",
+    "Mantén pulsada Control al arrastrar para omitir el ajuste. Desliza por el borde inferior para pasar de un tercio a dos tercios."
   ],
   "기본 감지 영역으로 복원": [
     "기본 감지 영역으로 복원",
@@ -1168,12 +1133,12 @@
     "使用指南",
     "Guía rápida"
   ],
-  "1. 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 SplitBar 허용\n2. 단축키나 메뉴로 창을 좌우 또는 상하로 배치\n3. 세로 손잡이는 좌우로, 가로 손잡이는 상하로 드래그. Option을 누르면 비율 스냅을 일시 해제\n4. 손잡이를 클릭한 뒤 위에 나타나는 화살표 버튼으로 두 창의 자리 바꾸기": [
-    "1. 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 SplitBar 허용\n2. 단축키나 메뉴로 창을 좌우 또는 상하로 배치\n3. 세로 손잡이는 좌우로, 가로 손잡이는 상하로 드래그. Option을 누르면 비율 스냅을 일시 해제\n4. 손잡이를 클릭한 뒤 위에 나타나는 화살표 버튼으로 두 창의 자리 바꾸기",
-    "1. システム設定のアクセシビリティで SplitBar を許可します。\n2. メニューまたはショートカットでウインドウを並べます。\n3. 境界をドラッグします。Option を押している間は比率スナップを無効にします。\n4. ハンドルをクリックし、矢印で2つのウインドウを入れ替えます。",
-    "1. Allow SplitBar in System Settings → Accessibility.\n2. Arrange windows with the palette or shortcuts.\n3. Drag the handle. Hold Option to temporarily disable ratio snapping.\n4. Click the handle, then the arrows to swap the windows.",
-    "1. 在系统设置的辅助功能中允许 SplitBar。\n2. 使用面板或快捷键排列窗口。\n3. 拖动分隔手柄，按住 Option 可暂时关闭比例吸附。\n4. 点按手柄，再点按箭头交换窗口。",
-    "1. Autoriza SplitBar en Ajustes del Sistema → Accesibilidad.\n2. Organiza las ventanas con el panel o los atajos.\n3. Arrastra el tirador. Mantén pulsada Opción para desactivar temporalmente el ajuste de proporción.\n4. Haz clic en el tirador y luego en las flechas para intercambiar las ventanas."
+  "1. 시스템 설정 → 개인정보 보호 및 보안 → {0}에서 SplitBar 허용\n2. 단축키나 메뉴로 창을 좌우 또는 상하로 배치\n3. 세로 손잡이는 좌우로, 가로 손잡이는 상하로 드래그. Option을 누르면 비율 스냅을 일시 해제\n4. 손잡이를 클릭한 뒤 위에 나타나는 화살표 버튼으로 두 창의 자리 바꾸기": [
+    "1. 시스템 설정 → 개인정보 보호 및 보안 → {0}에서 SplitBar 허용\n2. 단축키나 메뉴로 창을 좌우 또는 상하로 배치\n3. 세로 손잡이는 좌우로, 가로 손잡이는 상하로 드래그. Option을 누르면 비율 스냅을 일시 해제\n4. 손잡이를 클릭한 뒤 위에 나타나는 화살표 버튼으로 두 창의 자리 바꾸기",
+    "1. システム設定 → プライバシーとセキュリティ → {0} で SplitBar を許可します。\n2. メニューまたはショートカットでウインドウを並べます。\n3. 境界をドラッグします。Option を押している間は比率スナップを無効にします。\n4. ハンドルをクリックし、矢印で2つのウインドウを入れ替えます。",
+    "1. Allow SplitBar in System Settings → Privacy & Security → {0}.\n2. Arrange windows with the palette or shortcuts.\n3. Drag the handle. Hold Option to temporarily disable ratio snapping.\n4. Click the handle, then the arrows to swap the windows.",
+    "1. 在系统设置 → 隐私与安全性 → {0} 中允许 SplitBar。\n2. 使用面板或快捷键排列窗口。\n3. 拖动分隔手柄，按住 Option 可暂时关闭比例吸附。\n4. 点按手柄，再点按箭头交换窗口。",
+    "1. Autoriza SplitBar en Ajustes del Sistema → Privacidad y seguridad → {0}.\n2. Organiza las ventanas con el panel o los atajos.\n3. Arrastra el tirador. Mantén pulsada Opción para desactivar temporalmente el ajuste de proporción.\n4. Haz clic en el tirador y luego en las flechas para intercambiar las ventanas."
   ],
   "손쉬운 사용 설정 열기": [
     "손쉬운 사용 설정 열기",
@@ -1707,48 +1672,6 @@
     "底部行",
     "Fila inferior"
   ],
-  "1번 구역": [
-    "1번 구역",
-    "区画1",
-    "Zone 1",
-    "区域 1",
-    "Zona 1"
-  ],
-  "2번 구역": [
-    "2번 구역",
-    "区画2",
-    "Zone 2",
-    "区域 2",
-    "Zona 2"
-  ],
-  "3번 구역": [
-    "3번 구역",
-    "区画3",
-    "Zone 3",
-    "区域 3",
-    "Zona 3"
-  ],
-  "4번 구역": [
-    "4번 구역",
-    "区画4",
-    "Zone 4",
-    "区域 4",
-    "Zona 4"
-  ],
-  "5번 구역": [
-    "5번 구역",
-    "区画5",
-    "Zone 5",
-    "区域 5",
-    "Zona 5"
-  ],
-  "6번 구역": [
-    "6번 구역",
-    "区画6",
-    "Zone 6",
-    "区域 6",
-    "Zona 6"
-  ],
   "창 크기 제한 시": [
     "창 크기 제한 시",
     "サイズ制限がある場合",
@@ -1888,5 +1811,182 @@
     "Move to Trash",
     "移到废纸篓",
     "Mover a la papelera"
+  ],
+  "실행 중": [
+    "실행 중",
+    "実行中",
+    "Running",
+    "运行中",
+    "En ejecución"
+  ],
+  "T자 배치": [
+    "T자 배치",
+    "T字配置",
+    "T layout",
+    "T 形布局",
+    "Diseño en T"
+  ],
+  "교환": [
+    "교환",
+    "交換",
+    "Swap",
+    "交换",
+    "Intercambiar"
+  ],
+  "방향": [
+    "방향",
+    "向き",
+    "Rotate",
+    "方向",
+    "Girar"
+  ],
+  "복원": [
+    "복원",
+    "復元",
+    "Restore",
+    "恢复",
+    "Restaurar"
+  ],
+  "디자인 미리보기": [
+    "디자인 미리보기",
+    "デザインプレビュー",
+    "Design Preview",
+    "设计预览",
+    "Vista previa del diseño"
+  ],
+  "다크 모드 강조 색상": [
+    "다크 모드 강조 색상",
+    "ダークモードのアクセントカラー",
+    "Dark mode accent",
+    "深色模式强调色",
+    "Acento en modo oscuro"
+  ],
+  "블랙으로 전환": [
+    "블랙으로 전환",
+    "ブラックに切り替える",
+    "Switch to Black",
+    "切换为黑色",
+    "Cambiar a negro"
+  ],
+  "선택한 색상 유지": [
+    "선택한 색상 유지",
+    "選択した色を維持",
+    "Keep selected color",
+    "保留所选颜色",
+    "Mantener el color elegido"
+  ],
+  "세로 화면에서는 3분할 방향 자동 전환": [
+    "세로 화면에서는 3분할 방향 자동 전환",
+    "縦長ディスプレイで3分割の向きを切り替える",
+    "Rotate thirds on portrait displays",
+    "在竖屏显示器上切换三等分方向",
+    "Girar tercios en pantallas verticales"
+  ],
+  "블랙": [
+    "블랙",
+    "ブラック",
+    "Black",
+    "黑色",
+    "Negro"
+  ],
+  "그래파이트": [
+    "그래파이트",
+    "グラファイト",
+    "Graphite",
+    "石墨灰",
+    "Grafito"
+  ],
+  "슬레이트": [
+    "슬레이트",
+    "スレート",
+    "Slate",
+    "岩板蓝",
+    "Pizarra"
+  ],
+  "샌드": [
+    "샌드",
+    "サンド",
+    "Sand",
+    "沙色",
+    "Arena"
+  ],
+  "라벤더": [
+    "라벤더",
+    "ラベンダー",
+    "Lavender",
+    "薰衣草紫",
+    "Lavanda"
+  ],
+  "로즈": [
+    "로즈",
+    "ローズ",
+    "Rose",
+    "玫瑰色",
+    "Rosa"
+  ],
+  "앰버": [
+    "앰버",
+    "アンバー",
+    "Amber",
+    "琥珀色",
+    "Ámbar"
+  ],
+  "포레스트": [
+    "포레스트",
+    "フォレスト",
+    "Forest",
+    "森林绿",
+    "Verde bosque"
+  ],
+  "창 조절": ["창 조절","ウインドウ調整","Window Controls","窗口调整","Controles de ventanas"],
+  "메뉴 막대 및 로그인": ["메뉴 막대 및 로그인","メニューバーとログイン","Menu Bar and Login","菜单栏与登录","Barra de menús e inicio de sesión"],
+  "실시간 미리보기": [
+    "실시간 미리보기",
+    "ライブプレビュー",
+    "Live Preview",
+    "实时预览",
+    "Vista previa en directo"
+  ],
+  "가운데 손잡이를 끌어 비율을 바꿔 보세요.": [
+    "가운데 손잡이를 끌어 비율을 바꿔 보세요.",
+    "中央のハンドルをドラッグして比率を変更できます。",
+    "Drag the handle to try a different split ratio.",
+    "拖动中间的手柄可调整分割比例。",
+    "Arrastra el tirador central para probar otra proporción."
+  ],
+  "미리보기 분할 비율": [
+    "미리보기 분할 비율",
+    "プレビューの分割比率",
+    "Preview split ratio",
+    "预览分割比例",
+    "Proporción de la vista previa"
+  ],
+  "시스템 및 앱 보호 기능 오버라이드": [
+    "시스템 및 앱 보호 기능 오버라이드",
+    "システムとアプリの保護のオーバーライド",
+    "System & App Protection Override",
+    "系统与 App 保护覆盖",
+    "Anulación de la protección del sistema y de las apps"
+  ],
+  "기기 제어 및 데이터 접근": [
+    "기기 제어 및 데이터 접근",
+    "デバイス制御とデータアクセス",
+    "Device Control and Data Access",
+    "设备控制与数据访问",
+    "Control del dispositivo y acceso a los datos"
+  ],
+  "손쉬운 사용": [
+    "손쉬운 사용",
+    "アクセシビリティ",
+    "Accessibility",
+    "辅助功能",
+    "Accesibilidad"
+  ],
+  "시스템 설정 → 개인정보 보호 및 보안 → {0}에서 SplitBar를 선택하세요.": [
+    "시스템 설정 → 개인정보 보호 및 보안 → {0}에서 SplitBar를 선택하세요.",
+    "システム設定 → プライバシーとセキュリティ → {0} で SplitBar を選択してください。",
+    "Select SplitBar in System Settings → Privacy & Security → {0}.",
+    "请在系统设置 → 隐私与安全性 → {0}中选择 SplitBar。",
+    "Selecciona SplitBar en Ajustes del Sistema → Privacidad y seguridad → {0}."
   ]
 }
