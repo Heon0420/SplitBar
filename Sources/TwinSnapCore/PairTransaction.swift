@@ -153,8 +153,10 @@ public struct PairBalance {
     }
 
     public func commit(read: (Int) -> CGRect?, write: (Int, CGRect) -> Bool) -> Bool {
+        var limits = PairTransaction.Limits()
         let settled = PairTransaction.apply(outer:outer,divider:axis.oriented(outer).midX,gap:gap,
-                                            leftMin:minimum,rightMin:minimum,axis:axis,read:read,write:write)
+                                            leftMin:minimum,rightMin:minimum,axis:axis,
+                                            limits:&limits,previous:(first.from,second.from),read:read,write:write)
         if !settled {
             _ = write(0,first.from)
             _ = write(1,second.from)
@@ -199,8 +201,12 @@ public struct PairSwap {
             let writes = [write(0,targets[0]),write(1,targets[1])]
             guard let actualFirst = read(0), let actualSecond = read(1) else { break }
             let actual = [actualFirst,actualSecond]
-            if (axis != nil || writes.allSatisfy({ $0 })),
-               zip(actual,targets).allSatisfy({ Geometry.approximately($0,$1,tolerance:2) }) { return true }
+            let overlap = actualFirst.intersects(actualSecond)
+            let exact = zip(actual,targets).allSatisfy { Geometry.approximately($0,$1,tolerance:2) }
+            let grid = axis != nil && zip(actual,targets).allSatisfy {
+                GroupLayout.acceptsGridSnap($0,target:$1)
+            }
+            if (axis != nil || writes.allSatisfy({ $0 })), !overlap, exact || grid { return true }
             guard let axis else { break }
             let leading = axis.oriented(first), trailing = axis.oriented(second)
             let outer = leading.union(trailing)
@@ -212,7 +218,7 @@ public struct PairSwap {
                 let expectedEdge = index == 0 ? target.maxX : target.minX
                 let receivedEdge = index == 0 ? received.maxX : received.minX
                 let reachedSlot = abs(received.minX-target.minX) <= 3 || abs(receivedEdge-expectedEdge) <= 3
-                if reachedSlot && received.width > target.width+2 {
+                if reachedSlot && received.width > target.width+0.5 {
                     limits[index] = max(limits[index],received.width)
                 }
             }
@@ -236,8 +242,36 @@ public struct PairSwap {
     }
 }
 
+/// Pace size-changing AX frames to avoid saturating target app layout queues on
+/// 120Hz displays while keeping position-only motion at full refresh rate.
+public struct MotionPacing {
+    private let resizes: Bool
+    private var lastWriteStart: Double?
+    private var lastWriteEnd: Double?
+    private var lastWriteDuration: Double = 0
+
+    public init(resizes: Bool) { self.resizes = resizes }
+
+    public func shouldWrite(at now: Double) -> Bool {
+        guard resizes, let start = lastWriteStart else { return true }
+        // Two refreshes at 144Hz take about 13.89ms.
+        if now - start < 0.013 { return false }
+        if let end = lastWriteEnd, lastWriteDuration > 0.012, lastWriteDuration < 0.014 {
+            let cooldown = min(0.012, lastWriteDuration * 0.35)
+            if now - end < cooldown { return false }
+        }
+        return true
+    }
+
+    public mutating func record(start: Double, end: Double) {
+        lastWriteStart = start
+        lastWriteEnd = end
+        lastWriteDuration = max(0, end - start)
+    }
+}
+
 public struct FrameTransition {
-    public enum Curve { case smooth, quick, continuation }
+    public enum Curve { case smooth, quick, continuation, decelerate }
     public let from: CGRect
     public let to: CGRect
     public let curve: Curve
@@ -271,6 +305,9 @@ public struct FrameTransition {
         case .continuation:
             // The window was already moving when its target changed.
             eased = t*(2-t)
+        case .decelerate:
+            let inverse = 1-t
+            eased = 1-inverse*inverse*inverse
         }
         func blend(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a+(b-a)*eased }
         return CGRect(x:blend(from.minX,to.minX),y:blend(from.minY,to.minY),

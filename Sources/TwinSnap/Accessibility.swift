@@ -47,19 +47,32 @@ final class AXGeometrySession {
         var users: Int
         let enhanced: Bool
     }
-    private static let lock = NSLock()
-    private static var entries: [pid_t:Entry] = [:]
+    // Keep the registry bounded. Different apps normally use different locks,
+    // and requests to the same app always serialize.
+    private final class RegistryShard {
+        let lock = NSLock()
+        var entries: [pid_t:Entry] = [:]
+    }
+
+    private static let shards = (0..<32).map { _ in RegistryShard() }
+    private static func shard(for pid: pid_t) -> RegistryShard {
+        shards[Int(UInt32(bitPattern:pid)) % shards.count]
+    }
+
+    private let closeLock = NSLock()
     private var pids: [pid_t]
 
     init(pids: [pid_t]) {
-        self.pids = Array(Set(pids)).sorted()
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
-        for pid in self.pids {
-            if var entry = Self.entries[pid] {
+        let targets = Array(Set(pids)).sorted()
+        self.pids = targets
+        Self.forEachApp(targets) { pid in
+            let shard = Self.shard(for:pid)
+            shard.lock.lock()
+            defer { shard.lock.unlock() }
+            if var entry = shard.entries[pid] {
                 entry.users += 1
-                Self.entries[pid] = entry
-                continue
+                shard.entries[pid] = entry
+                return
             }
             let root = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(root,0.12)
@@ -68,24 +81,37 @@ final class AXGeometrySession {
                 // Safari can apply this write while returning notImplemented.
                 _ = AXUIElementSetAttributeValue(root,"AXEnhancedUserInterface" as CFString,kCFBooleanFalse)
             }
-            Self.entries[pid] = Entry(root:root,users:1,enhanced:enhanced)
+            shard.entries[pid] = Entry(root:root,users:1,enhanced:enhanced)
         }
     }
 
     func close() {
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
-        for pid in pids {
-            guard var entry = Self.entries[pid] else { continue }
+        closeLock.lock()
+        let targets = pids
+        pids.removeAll()
+        closeLock.unlock()
+        Self.forEachApp(targets) { pid in
+            let shard = Self.shard(for:pid)
+            shard.lock.lock()
+            defer { shard.lock.unlock() }
+            guard var entry = shard.entries[pid] else { return }
             entry.users -= 1
             if entry.users == 0 {
                 if entry.enhanced {
                     _ = AXUIElementSetAttributeValue(entry.root,"AXEnhancedUserInterface" as CFString,kCFBooleanTrue)
                 }
-                Self.entries.removeValue(forKey:pid)
-            } else { Self.entries[pid] = entry }
+                shard.entries.removeValue(forKey:pid)
+            } else {
+                shard.entries[pid] = entry
+            }
         }
-        pids.removeAll()
+    }
+
+    private static func forEachApp(_ targets: [pid_t], operation: (pid_t) -> Void) {
+        if targets.count == 1 { operation(targets[0]) }
+        else if !targets.isEmpty {
+            DispatchQueue.concurrentPerform(iterations:targets.count) { operation(targets[$0]) }
+        }
     }
 
     deinit { close() }
@@ -99,18 +125,22 @@ final class ManagedWindow: Identifiable {
     var originalFrame: CGRect?
     var lastSnappedFrame: CGRect?
     var observedMinimum = CGSize.zero
-    // A live edge can reach a size which even an orthogonal AX resize
-    // would expand. Never promote this AX-only constraint to a layout floor.
-    var edgeOnlyFloor = CGSize.zero
     var windowServerID: CGWindowID?
 
     var appName: String { NSRunningApplication(processIdentifier:pid)?.localizedName ?? bundleID }
 
+    func mergeMinimum(_ measured: CGSize) {
+        observedMinimum = CGSize(width:max(observedMinimum.width,measured.width),
+                                 height:max(observedMinimum.height,measured.height))
+    }
+
     func knownMinimum(at frame: CGRect) -> CGSize {
         // An external resize below an observed limit invalidates that measurement.
-        CGSize(width: frame.width + 1 >= observedMinimum.width ? observedMinimum.width : 0,
-               height: frame.height + 1 >= observedMinimum.height ? observedMinimum.height : 0)
+        let width = frame.width + 1 >= observedMinimum.width ? observedMinimum.width : 0
+        let height = frame.height + 1 >= observedMinimum.height ? observedMinimum.height : 0
+        return CGSize(width:width,height:height)
     }
+
     init(_ element: AXUIElement, pid: pid_t, bundleID: String) {
         self.element = element; self.pid = pid; self.bundleID = bundleID
         AXUIElementSetMessagingTimeout(element, 0.12)
@@ -123,8 +153,8 @@ final class ManagedWindow: Identifiable {
               !isFullScreen else { return false }
         let subrole = axValue(element, kAXSubroleAttribute) as? String
         if subrole != kAXStandardWindowSubrole {
-            // Safari web apps can expose their primary, resizable window as AXDialog.
-            guard subrole == kAXDialogSubrole, bundleID.hasPrefix("com.apple.Safari.WebApp."),
+            // Some apps expose their main window as a non-modal dialog.
+            guard subrole == kAXDialogSubrole,
                   (axValue(element, kAXModalAttribute) as? Bool) != true,
                   axElement(axValue(element, kAXMinimizeButtonAttribute)) != nil else { return false }
         }
@@ -133,6 +163,9 @@ final class ManagedWindow: Identifiable {
     @discardableResult func setPosition(_ position: CGPoint) -> Bool {
         let session = AXGeometrySession(pids:[pid])
         defer { session.close() }
+        return writePositionInSession(position)
+    }
+    @discardableResult func writePositionInSession(_ position: CGPoint) -> Bool {
         var position = position
         guard let value = AXValueCreate(.cgPoint, &position) else { return false }
         return AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value) == .success
@@ -140,6 +173,9 @@ final class ManagedWindow: Identifiable {
     @discardableResult func setSize(_ size: CGSize) -> Bool {
         let session = AXGeometrySession(pids:[pid])
         defer { session.close() }
+        return writeSizeInSession(size)
+    }
+    @discardableResult func writeSizeInSession(_ size: CGSize) -> Bool {
         var size = size
         guard let value = AXValueCreate(.cgSize, &size) else { return false }
         let result = AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, value)
@@ -155,9 +191,9 @@ final class ManagedWindow: Identifiable {
         guard target.width.isFinite, target.height.isFinite, target.minX.isFinite, target.minY.isFinite,
               target.width > 0, target.height > 0 else { return false }
         // Moving before and after sizing handles apps that clamp to their current display.
-        let movedBeforeResize = setPosition(target.origin)
-        let resized = setSize(target.size)
-        let movedAfterResize = setPosition(target.origin)
+        let movedBeforeResize = writePositionInSession(target.origin)
+        let resized = writeSizeInSession(target.size)
+        let movedAfterResize = writePositionInSession(target.origin)
         return (movedBeforeResize || movedAfterResize) && resized
     }
     func minimize() -> Bool {
@@ -212,6 +248,13 @@ struct VisibleWindow: Equatable {
 }
 final class Accessibility {
     private var registry: [ManagedWindow] = []
+
+    func resetSizeConstraints() {
+        for window in registry {
+            window.observedMinimum = .zero
+        }
+    }
+
     static var trusted: Bool { AXIsProcessTrusted() }
     static func request() {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -221,6 +264,10 @@ final class Accessibility {
         if #available(macOS 27.3, *) { return L10n.text("시스템 및 앱 보호 기능 오버라이드") }
         if #available(macOS 27, *) { return L10n.text("기기 제어 및 데이터 접근") }
         return L10n.text("손쉬운 사용")
+    }
+
+    static var currentAppName: String {
+        Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "SplitBar"
     }
 
     static var permissionInstructions: String {
@@ -327,5 +374,42 @@ final class Accessibility {
                 (windowsByPID[$0.pid] != nil && !checkedFrames.contains($0.id) && $0.frame == nil)
         }
         return result
+    }
+}
+
+func removeLegacyMinimumSizeCaches() {
+    for version in 1...4 {
+        UserDefaults.standard.removeObject(forKey:"SplitBar.MinimumSizeCache.v\(version)")
+    }
+}
+
+enum DiagLog {
+    private static let queue = DispatchQueue(label:"dev.splitbar.diagnostics",qos:.utility)
+    private static let timestamp = ISO8601DateFormatter()
+    private static let maximumBytes = 512 * 1024
+
+    static func write(_ message: String) {
+        let date = Date()
+        queue.async {
+            let files = FileManager.default
+            guard let caches = files.urls(for:.cachesDirectory,in:.userDomainMask).first else { return }
+            let directory = caches.appendingPathComponent("SplitBar",isDirectory:true)
+            let url = directory.appendingPathComponent("diag.log")
+            let data = Data("\(timestamp.string(from:date)) SplitBar \(message)\n".utf8)
+            do {
+                try files.createDirectory(at:directory,withIntermediateDirectories:true)
+                if let size = try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,
+                   size + data.count <= maximumBytes {
+                    let file = try FileHandle(forWritingTo:url)
+                    defer { try? file.close() }
+                    _ = try file.seekToEnd()
+                    try file.write(contentsOf:data)
+                } else {
+                    try data.write(to:url,options:.atomic)
+                }
+            } catch {
+                NSLog("SplitBar could not write diagnostic log: %@",String(describing:error))
+            }
+        }
     }
 }

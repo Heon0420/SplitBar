@@ -7,6 +7,7 @@ final class Hotkeys {
     var commands: [UInt32: String] = [:]
     var handler: EventHandlerRef?
     var perform: ((String) -> Void)?
+    var cancelDivider: (() -> Bool)?
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var bindings: [String:String] = [:]
@@ -57,7 +58,7 @@ final class Hotkeys {
         clear()
         let s = Settings.shared
         s.shortcutConflicts = []
-        guard s.values.shortcutsEnabled else { return }
+        guard s.values.shortcutsEnabled else { installTap(); return }
         var seen: [Shortcut] = []
         for (index, entry) in s.values.shortcuts.sorted(by: { $0.key < $1.key }).enumerated() {
             let (command, shortcut) = entry
@@ -75,7 +76,7 @@ final class Hotkeys {
         installTap()
     }
     private func installTap() {
-        guard Accessibility.trusted, !bindings.isEmpty else { return }
+        guard Accessibility.trusted, !bindings.isEmpty || cancelDivider != nil else { return }
         // Normalize implicit Fn/numeric-pad flags on arrow keys before dispatch. Reserve
         // combinations through Carbon for conflict reporting, consume matching raw input
         // through a public event tap, and retain Carbon as the permission-free fallback.
@@ -100,6 +101,10 @@ final class Hotkeys {
             if event.flags.contains(.maskAlternate) { modifiers |= UInt32(optionKey) }
             if event.flags.contains(.maskCommand) { modifiers |= UInt32(cmdKey) }
             if event.flags.contains(.maskShift) { modifiers |= UInt32(shiftKey) }
+            if key == UInt32(kVK_Escape), modifiers == 0, owner.cancelDivider?() == true {
+                owner.consumed.insert(key)
+                return nil
+            }
             guard let command = owner.bindings[Hotkeys.signature(key,modifiers)] else { return Unmanaged.passUnretained(event) }
             let firstDown = owner.consumed.insert(key).inserted
             if Hotkeys.isDisplayTransfer(command),

@@ -72,10 +72,20 @@ public struct LinkedDivider {
                 return end >= rect.maxY-maximumGap
             }
             guard fullyCovered, leading.count+trailing.count > 2 else { continue }
+            guard let center = gapCenter(leading:leading.map { frames[$0] },
+                                         trailing:trailing.map { frames[$0] },axis:axis) else { continue }
             output.append(LinkedDivider(axis:axis,leading:leading,trailing:trailing,
-                                        position:cluster.map(\.position).reduce(0,+)/CGFloat(cluster.count),cross:low...high))
+                                        position:center,cross:low...high))
         }
         return output
+    }
+
+    /// Center the shared boundary between the nearest edges of both sides.
+    /// Averaging individual seams puts it off-center when one tile is inset.
+    public static func gapCenter(leading: [CGRect], trailing: [CGRect], axis: PairAxis) -> CGFloat? {
+        guard let end = leading.map({ axis.oriented($0).maxX }).max(),
+              let start = trailing.map({ axis.oriented($0).minX }).min() else { return nil }
+        return (end + start) / 2
     }
 
     public func intersection(with other: LinkedDivider, tolerance: CGFloat) -> CGPoint? {

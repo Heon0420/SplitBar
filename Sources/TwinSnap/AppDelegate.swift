@@ -10,6 +10,11 @@ final class SplitBarSettingsWindow: NSWindow {
             performClose(nil)
             return true
         }
+        if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "m" ||
+            (event.keyCode == 46 && event.charactersIgnoringModifiers?.first?.isASCII == false) {
+            performMiniaturize(nil)
+            return true
+        }
         return super.performKeyEquivalent(with:event)
     }
 }
@@ -40,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             updates.startUpdater()
         }
         setupApplicationMenu()
+        hotkeys.cancelDivider = { [weak self] in self?.manager.cancelActiveDivider() ?? false }
         hotkeys.perform = { [weak self] in self?.manager.execute($0,animate:true) }
         manager.status = {
             Settings.shared.message = $0
@@ -101,7 +107,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         edits.addItem(withTitle:L10n.text("복사"),action:#selector(NSText.copy(_:)),keyEquivalent:"c")
         edits.addItem(withTitle:L10n.text("붙여넣기"),action:#selector(NSText.paste(_:)),keyEquivalent:"v")
         edits.addItem(withTitle:L10n.text("모두 선택"),action:#selector(NSText.selectAll(_:)),keyEquivalent:"a")
-        edit.submenu = edits; menu.addItem(edit); NSApp.mainMenu = menu
+        edit.submenu = edits; menu.addItem(edit)
+        let windowItem = NSMenuItem()
+        let windows = NSMenu(title:L10n.text("윈도우"))
+        windows.addItem(withTitle:L10n.text("최소화"),action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m")
+        windowItem.submenu = windows
+        menu.addItem(windowItem)
+        NSApp.windowsMenu = windows
+        NSApp.mainMenu = menu
     }
     func checkMagnet() {
         let running = !NSRunningApplication.runningApplications(withBundleIdentifier:"com.crowdcafe.windowmagnet").isEmpty
@@ -217,7 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
     private func performPaletteAction(_ action: LayoutPalette.Action, window: ManagedWindow?, applicationID: String?) {
         switch action {
-        case .layout(let id): manager.execute(id,window:window,animate:GroupLayout(command:id) != nil)
+        case .layout(let id): manager.execute(id,window:window,animate:true)
         case .permission: permission()
         case .settings: showSettings()
         case .ignore:
@@ -245,7 +258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     @objc func showSettings() {
         if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
         if settingsWindow == nil {
-            let window = SplitBarSettingsWindow(contentRect:NSRect(x:0,y:0,width:865,height:630),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
+            let window = SplitBarSettingsWindow(contentRect:NSRect(x:0,y:0,width:790,height:690),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
             window.title = AppBuild.isDesignPreview ? "SplitBar · " + L10n.text("디자인 미리보기") : L10n.text("SplitBar 설정"); window.contentMinSize = NSSize(width:750,height:540)
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden

@@ -45,7 +45,6 @@ if [[ "${SPLITBAR_DESIGN_PREVIEW:-0}" == 1 ]]; then
   /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier dev.splitbar.design-preview' "$preview_plist"
   /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName SplitBar Design Preview' "$preview_plist"
   /usr/libexec/PlistBuddy -c 'Set :CFBundleName SplitBar Design Preview' "$preview_plist"
-  /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 55' "$preview_plist"
   /usr/libexec/PlistBuddy -c 'Add :SplitBarDesignPreview bool true' "$preview_plist"
   /usr/libexec/PlistBuddy -c 'Set :SUEnableAutomaticChecks false' "$preview_plist"
 fi

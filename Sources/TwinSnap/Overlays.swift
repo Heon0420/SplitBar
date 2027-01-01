@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import QuartzCore
 import TwinSnapCore
 
@@ -33,7 +34,7 @@ final class PassivePanel: NSPanel {
         }
     }
 
-    func conceal(animated: Bool = true) {
+    func conceal(animated: Bool = true, duration: TimeInterval = 0.12) {
         guard isPresented || (isVisible && !animated) else { return }
         isPresented = false
         ignoresMouseEvents = true
@@ -45,8 +46,8 @@ final class PassivePanel: NSPanel {
             return
         }
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.12
-            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            context.duration = duration
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             animator().alphaValue = 0
         }, completionHandler: { [weak self] in
             guard let self, self.transitionID == id else { return }
@@ -394,7 +395,119 @@ final class DividerView: NSView {
     }
     override func cancelOperation(_ sender: Any?) { if stopTracking() { end?(true) } }
 }
+// One fixed, click-through surface for all proposed tiles. Only the layer
+// geometry changes during a drag, independent of remote application latency.
+private final class DividerGuide {
+    private let panel = PassivePanel(rect:.zero)
+    private let tiles: [CALayer]
+
+    init(bounds: CGRect, count: Int) {
+        panel.hasShadow = false
+        panel.level = NSWindow.Level(rawValue:NSWindow.Level.floating.rawValue-1)
+        panel.setFrame(Geometry.flip(bounds,primaryHeight:Display.primaryHeight),display:false)
+        let view = NSView(frame:CGRect(origin:.zero,size:bounds.size))
+        view.wantsLayer = true
+        panel.contentView = view
+        let color = Settings.shared.color
+        tiles = (0..<count).map { _ in
+            let tile = CALayer()
+            tile.cornerRadius = 10
+            tile.borderWidth = 1.25
+            tile.borderColor = color.withAlphaComponent(0.45).cgColor
+            tile.backgroundColor = color.withAlphaComponent(Settings.shared.values.previewOpacity * 0.35).cgColor
+            view.layer?.addSublayer(tile)
+            return tile
+        }
+    }
+
+    var windowID: CGWindowID? {
+        return CGWindowID(exactly:panel.windowNumber)
+    }
+
+    func show(_ frames: [CGRect], in bounds: CGRect) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (tile,frame) in zip(tiles,frames) {
+            tile.frame = CGRect(x:frame.minX-bounds.minX,y:bounds.maxY-frame.maxY,
+                                width:frame.width,height:frame.height)
+        }
+        CATransaction.commit()
+        panel.reveal(interactive:false,animated:false)
+    }
+
+    func hide() { panel.conceal(animated:false) }
+}
+
+final class TransitionGuide {
+    private let panel = PassivePanel(rect:.zero)
+    private let tiles: [CALayer]
+    private let bounds: CGRect
+
+    init(from: [CGRect], to: [CGRect]) {
+        let bounds = (from + to).reduce(CGRect.null) { $0.union($1) }
+        self.bounds = bounds
+        panel.hasShadow = false
+        panel.level = NSWindow.Level(rawValue:NSWindow.Level.floating.rawValue-1)
+        panel.setFrame(Geometry.flip(bounds,primaryHeight:Display.primaryHeight),display:false)
+        let view = NSView(frame:CGRect(origin:.zero,size:bounds.size))
+        view.wantsLayer = true
+        panel.contentView = view
+        let color = Settings.shared.color
+        let fill = color.withAlphaComponent(0.03).cgColor
+        tiles = from.map { frame in
+            let tile = CALayer()
+            tile.cornerRadius = 10
+            tile.borderWidth = 1.25
+            tile.borderColor = color.withAlphaComponent(0.45).cgColor
+            tile.backgroundColor = fill
+            tile.frame = Self.localFrame(frame,in:bounds)
+            view.layer?.addSublayer(tile)
+            return tile
+        }
+    }
+
+    private static func localFrame(_ frame: CGRect, in bounds: CGRect) -> CGRect {
+        CGRect(x:frame.minX-bounds.minX,y:bounds.maxY-frame.maxY,
+               width:frame.width,height:frame.height)
+    }
+
+    func animate(to targets: [CGRect], duration: CFTimeInterval) {
+        panel.reveal(interactive:false,animated:false)
+        let timing = CAMediaTimingFunction(controlPoints:0.22,1,0.36,1)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (tile,target) in zip(tiles,targets) {
+            let next = Self.localFrame(target,in:bounds)
+            let oldPosition = tile.presentation()?.position ?? tile.position
+            let oldBounds = tile.presentation()?.bounds ?? tile.bounds
+            let newPosition = CGPoint(x:next.midX,y:next.midY)
+            let newBounds = CGRect(origin:.zero,size:next.size)
+            tile.position = newPosition
+            tile.bounds = newBounds
+
+            let move = CABasicAnimation(keyPath:"position")
+            move.fromValue = NSValue(point:oldPosition)
+            move.toValue = NSValue(point:newPosition)
+            move.duration = duration
+            move.timingFunction = timing
+            tile.add(move,forKey:"morphPosition")
+
+            let resize = CABasicAnimation(keyPath:"bounds")
+            resize.fromValue = NSValue(rect:oldBounds)
+            resize.toValue = NSValue(rect:newBounds)
+            resize.duration = duration
+            resize.timingFunction = timing
+            tile.add(resize,forKey:"morphBounds")
+        }
+        CATransaction.commit()
+    }
+
+    func finish(animated: Bool) { panel.conceal(animated:animated) }
+}
+
 final class WindowPair {
+    var sharesWindows: (() -> Bool)?
+    private var guide: DividerGuide?
     let first: ManagedWindow
     let second: ManagedWindow
     let panel = PassivePanel(rect: .zero)
@@ -450,15 +563,17 @@ final class WindowPair {
     }
     private var controls: ActionControls?
     var dragging: Bool { resizeWorker != nil }
-    private var geometrySession: AXGeometrySession?
     var outer = CGRect.zero
     private var resizeWorker: DividerResize?
     private var announcedLimits = Set<Int>()
     private var pairMotion: WindowMotion?
+    private var pairGuide: TransitionGuide?
+    private var pairStartWork: DispatchWorkItem?
     var isAnimatingPair: Bool { pairMotion != nil }
     var onFinish: (() -> Void)?
     var onFailure: (() -> Void)?
     var onSwapFailure: (() -> Void)?
+    var neighborWindow: (() -> ManagedWindow?)?
     var onMinimum: ((ManagedWindow, CGRect) -> Void)?
     var onRevealActions: (() -> Void)?
     var onStartPairAction: (() -> Bool)?
@@ -479,7 +594,7 @@ final class WindowPair {
     var onDragBegan: (() -> Void)?
     var canBeginDrag: (() -> Bool)?
     private var dragSnapshot: [WindowPlacementSnapshot] = []
-    private var lastJunctionBadgeUpdate = -Double.infinity
+    private var pendingLimit: ManagedWindow?
     private var ratioBadges: [RatioBadge] = []
     var participatingWindows: [ManagedWindow] { (link?.windows ?? [first,second]) + (companion?.windows ?? []) }
     var ids: Set<UUID> { (link?.ids ?? [first.id,second.id]).union(companion?.ids ?? []) }
@@ -491,8 +606,8 @@ final class WindowPair {
         let screen = panel.screen ?? NSScreen.main
         guard permitsPairActions, !dragging, !isAnimatingPair, Accessibility.trusted, first.isUsable, second.isUsable,
               let beforeFirst = first.frame, let beforeSecond = second.frame,
-              axis.isAdjacent(beforeFirst, beforeSecond, maximumGap: maximumGap),
-              onStartPairAction?() != false else { onSwapFailure?(); return }
+              axis.isAdjacent(beforeFirst, beforeSecond, maximumGap: maximumGap) else { onSwapFailure?(); return }
+        guard onStartPairAction?() != false else { onSwapFailure?(); return }
         let plan = PairSwap(first:beforeFirst,second:beforeSecond,axis:axis)
         let snapshots = [WindowPlacementSnapshot(first,frame:beforeFirst), WindowPlacementSnapshot(second,frame:beforeSecond)]
         let settings = Settings.shared.values.motion
@@ -525,10 +640,27 @@ final class WindowPair {
         let motion = WindowMotion(balance:plan,first:first,second:second,duration:settings.shortcutDuration) { [weak self] completed, success in
             guard let self, self.pairMotion === completed else { return }
             self.pairMotion = nil
+            self.pairGuide?.finish(animated:success)
+            self.pairGuide = nil
             self.didFinishPairAction(success:success,snapshots:snapshots)
         }
         pairMotion = motion
-        motion.start(on:screen)
+        if Settings.shared.values.dividerDragPreview {
+            let targets = [plan.first.to,plan.second.to]
+            let guide = TransitionGuide(from:[beforeFirst,beforeSecond],to:targets)
+            let duration = 0.11
+            pairGuide = guide
+            guide.animate(to:targets,duration:duration)
+            let work = DispatchWorkItem { [weak self, weak motion] in
+                guard let self, let motion, self.pairMotion === motion else { return }
+                self.pairStartWork = nil
+                motion.start(on:screen,animated:false)
+            }
+            pairStartWork = work
+            DispatchQueue.main.asyncAfter(deadline:.now()+duration * 0.55,execute:work)
+        } else {
+            motion.start(on:screen)
+        }
     }
 
     private func didFinishPairAction(success: Bool, snapshots: [WindowPlacementSnapshot], onFailure: (() -> Void)? = nil) {
@@ -543,9 +675,14 @@ final class WindowPair {
     }
 
     func cancelPairAnimation() {
+        let wasPending = pairStartWork != nil
+        pairStartWork?.cancel()
+        pairStartWork = nil
+        pairGuide?.finish(animated:false)
+        pairGuide = nil
         guard let motion = pairMotion else { return }
         pairMotion = nil
-        motion.cancel(restore:true)
+        motion.cancel(restore:!wasPending)
     }
 
     init(first: ManagedWindow, second: ManagedWindow, axis: PairAxis, junction: Bool = false) {
@@ -633,16 +770,19 @@ final class WindowPair {
         let defaultLink = DividerLink(axis:axis,leading:[first],trailing:[second],
                                       position:(axis.oriented(a).maxX+axis.oriented(b).minX)/2,cross:0...0)
         let links = [link ?? defaultLink,companion].compactMap { $0 }
-        guard var drag = LinkedDividerDrag(links:links,pointer:.zero) else { onFinish?(); return }
-        let snapshots = zip(drag.windows,drag.original).map { WindowPlacementSnapshot($0,frame:$1,displayID:drag.displayID) }
-        var result = drag.update(at:.zero,snapDisabled:false,percent:percent)
-        if result.limit != nil && drag.current == drag.original {
-            result = drag.update(at:.zero,snapDisabled:false,percent:percent)
+        guard let drag = LinkedDividerDrag(links:links,pointer:.zero) else { onFinish?(); return }
+        dragSnapshot = zip(drag.windows,drag.original).map {
+            WindowPlacementSnapshot($0,frame:$1,displayID:drag.displayID)
         }
-        if let limited = result.limit { onMinimum?(limited,a.union(b)) }
-        if drag.verify(drag.current) { finishChanges(snapshots, actual:drag.current) }
-        else { drag.restore(drag.original); onFailure?() }
-        onFinish?()
+        let worker = DividerResize(drag,percent:percent)
+        resizeWorker = worker
+        worker.finishRatio { [weak self, weak worker] limited, frames in
+            guard let self, let worker, self.resizeWorker === worker else { return }
+            if let limited { self.onMinimum?(limited,a.union(b)) }
+            if let frames { self.finishChanges(self.dragSnapshot,actual:frames) }
+            else { self.onFailure?() }
+            self.endGesture(cancel:false)
+        }
     }
 
     private func finishChanges(_ snapshots: [WindowPlacementSnapshot], actual: [CGRect]) {
@@ -667,12 +807,7 @@ final class WindowPair {
 
     func begin(at point: CGPoint) {
         guard !dragging else { view.stopTracking(); return }
-        geometrySession?.close()
-        geometrySession = AXGeometrySession(pids:participatingWindows.map(\.pid))
-        defer {
-            if !dragging { geometrySession?.close(); geometrySession = nil }
-        }
-        guard !isExpanded, canBeginDrag?() != false else { return }
+        guard !isExpanded, canBeginDrag?() != false else { view.stopTracking(); return }
         if let link {
             let links = [link,companion].compactMap { $0 }
             guard let drag = LinkedDividerDrag(links:links,pointer:point) else {
@@ -680,9 +815,10 @@ final class WindowPair {
                 return
             }
             dragSnapshot = zip(drag.windows,drag.original).map { WindowPlacementSnapshot($0,frame:$1,displayID:drag.displayID) }
-            lastJunctionBadgeUpdate = -.infinity
+            pendingLimit = nil
             outer = drag.original.reduce(CGRect.null) { $0.union($1) }
-            startTracking(DividerResize(drag),initialRatios:drag.initialRatios)
+            startTracking(DividerResize(drag,grouped:sharesWindows?() == true,
+                                        previewOnly:Settings.shared.values.dividerDragPreview),initialRatios:drag.initialRatios)
             return
         }
         guard first.isUsable, second.isUsable, let l = first.frame, let r = second.frame,
@@ -693,15 +829,23 @@ final class WindowPair {
         }
         let divider = DividerLink(axis:axis,leading:[first],trailing:[second],
                                    position:(axis.oriented(l).maxX+axis.oriented(r).minX)/2,cross:0...0)
-        guard let drag = LinkedDividerDrag(links:[divider],pointer:point) else { view.stopTracking(); return }
+        let neighbor = neighborWindow?()
+        guard let drag = LinkedDividerDrag(links:[divider],pointer:point,neighbor:neighbor) ??
+                LinkedDividerDrag(links:[divider],pointer:point) else { view.stopTracking(); return }
         dragSnapshot = zip(drag.windows,drag.original).map { WindowPlacementSnapshot($0,frame:$1,displayID:drag.displayID) }
-        outer = drag.original[0].union(drag.original[1])
-        startTracking(DividerResize(drag,pair:true),initialRatios:drag.initialRatios)
+        outer = drag.original.reduce(CGRect.null) { $0.union($1) }
+        startTracking(DividerResize(drag,pair:true,grouped:sharesWindows?() == true,
+                                        previewOnly:Settings.shared.values.dividerDragPreview),initialRatios:drag.initialRatios)
     }
 
     private func startTracking(_ worker: DividerResize, initialRatios: LinkedDividerDrag.Ratios) {
         announcedLimits.removeAll()
         resizeWorker = worker
+        if worker.previewsLayout {
+            let overlay = DividerGuide(bounds:outer,count:dragSnapshot.count)
+            overlay.show(dragSnapshot.map(\.frame),in:outer)
+            guide = overlay
+        }
         worker.start(on:panel.screen) { [weak self] result in
             self?.showResize(result)
         }
@@ -721,20 +865,20 @@ final class WindowPair {
             let snapped = !option && DividerSnap.isSnapPoint(a,total:a+b)
             showRatios([(axis,LinkedDivider.percentage(a,b),snapped)])
         case let .linked(drag,update):
-            showLinkedResize(drag,result:update)
+            if resizeWorker?.isTracking == true { guide?.show(drag.current,in:outer) }
+            if link == nil {
+                place(drag.current[0],drag.current[1])
+                showRatios(update.ratios)
+            } else { showLinkedResize(drag,result:update) }
         }
     }
 
     private func showLinkedResize(_ drag: LinkedDividerDrag, result: LinkedDividerDrag.Update) {
         guard let link else { return }
-        if let window = result.limit, let index = drag.windows.firstIndex(where:{ $0.id == window.id }),
-           announcedLimits.insert(index).inserted { onMinimum?(window,outer) }
+        pendingLimit = result.limit
         if let companion {
             let point = axis.oriented(CGPoint(x:drag.position(of:link),y:drag.position(of:companion)))
             placeJunction(point)
-            let now = ProcessInfo.processInfo.systemUptime
-            guard now-lastJunctionBadgeUpdate >= 1/30.0 else { return }
-            lastJunctionBadgeUpdate = now
         } else {
             placeLink(position:drag.position(of:link),crossCenter:crossOffset)
         }
@@ -744,6 +888,7 @@ final class WindowPair {
     func finish(_ cancel: Bool) {
         guard let worker = resizeWorker else { return }
         if cancel {
+            guide?.hide()
             worker.cancel()
             endGesture(cancel:true)
         } else {
@@ -751,7 +896,17 @@ final class WindowPair {
             // thread remains free to draw the last acknowledged sample.
             worker.finish { [weak self, weak worker] frames in
                 guard let self, let worker, self.resizeWorker === worker else { return }
-                if let frames { self.finishChanges(self.dragSnapshot,actual:frames) }
+                if let frames {
+                    self.finishChanges(self.dragSnapshot,actual:frames)
+                    if self.dragSnapshot.count >= 3 {
+                        for snapshot in self.dragSnapshot.reversed() {
+                            _ = AXUIElementPerformAction(snapshot.window.element,kAXRaiseAction as CFString)
+                        }
+                    }
+                    if let limited = self.pendingLimit {
+                        self.onMinimum?(limited,self.outer)
+                    }
+                }
                 else { self.onFailure?() }
                 self.endGesture(cancel:false)
             }
@@ -759,10 +914,11 @@ final class WindowPair {
     }
 
     private func endGesture(cancel: Bool) {
+        guide?.hide()
+        guide = nil
         resizeWorker = nil
-        geometrySession?.close()
-        geometrySession = nil
         dragSnapshot = []
+        pendingLimit = nil
         ratioBadges.forEach { $0.hide() }
         view.stopTracking()
         if cancel { hide() }
@@ -815,14 +971,17 @@ final class WindowPair {
         for badge in ratioBadges.dropFirst(values.count) { badge.hide() }
     }
 
-    func show(link: DividerLink, center: CGFloat, length: CGFloat = 0, companion: DividerLink? = nil, junction: CGPoint? = nil) {
+    func show(link: DividerLink, center: CGFloat, length: CGFloat = 0, companion: DividerLink? = nil, junction: CGPoint? = nil, visibleWindows: [VisibleWindow]) {
         self.link = link
         self.companion = companion
         crossOffset = center
         handleLength = length > 0 ? length : nil
         if let junction { placeJunction(junction) }
         else { placeLink(position:link.position,crossCenter:center) }
-        panel.reveal()
+        let seam = CGRect(x:link.position,y:link.cross.lowerBound,width:1,
+                          height:link.cross.upperBound-link.cross.lowerBound)
+        configureVisibility(boundary:junction.map { CGRect(origin:$0,size:CGSize(width:1,height:1)) } ?? axis.oriented(seam),
+                            visibleWindows:visibleWindows)
     }
 
     private func placeLink(position: CGFloat, crossCenter: CGFloat) {
@@ -853,19 +1012,73 @@ final class WindowPair {
         if !dragging { view.syncAppearance() }
     }
 
-    func show(_ a: CGRect, _ b: CGRect, crossOffset: CGFloat, length: CGFloat = 0) {
+    func show(_ a: CGRect, _ b: CGRect, crossOffset: CGFloat, length: CGFloat = 0, visibleWindows: [VisibleWindow]) {
         link = nil
         companion = nil
         self.crossOffset = crossOffset
         handleLength = length > 0 ? length : nil
         place(a, b)
-        panel.reveal()
+        let l = axis.oriented(a), r = axis.oriented(b)
+        let start = max(l.minY,r.minY)
+        configureVisibility(boundary:axis.oriented(CGRect(x:(l.maxX+r.minX)/2,y:start,
+                                                         width:1,height:min(l.maxY,r.maxY)-start)),visibleWindows:visibleWindows)
     }
-    func hide() {
+
+    private var boundary = CGRect.null
+    private var visibility = DividerVisibility()
+    private var hiddenByOverlappingWindow = false
+    private(set) var autoHides = false
+    var hasPlacement: Bool { panelTarget != nil }
+
+    private func configureVisibility(boundary: CGRect, visibleWindows: [VisibleWindow]) {
+        self.boundary = boundary
+        let settings = Settings.shared.values
+        autoHides = settings.autoHideAll || (!settings.autoHideApps.isEmpty &&
+            participatingWindows.contains { settings.autoHideApps.contains($0.bundleID) })
+        updateVisibility(using:visibleWindows)
+    }
+
+    func updateVisibility(using visibleWindows: [VisibleWindow]) {
+        guard let panelTarget, !dragging else { return }
+        let animated = Settings.shared.values.motion.isEnabled
+        let padding: CGFloat = hiddenByOverlappingWindow ? 32 : 24
+        let targetRect = Geometry.flip(panelTarget,primaryHeight:Display.primaryHeight)
+        let currentRect = Geometry.flip(panel.frame,primaryHeight:Display.primaryHeight)
+        let participants = participatingWindows
+        func covered(_ rect: CGRect) -> Bool {
+            DividerDiscovery.coveringWindow(in:rect,by:visibleWindows,participants:participants) != nil
+        }
+
+        if covered(targetRect.insetBy(dx:-padding,dy:-padding)) ||
+            (panel.isVisible && currentRect != targetRect && covered(currentRect.insetBy(dx:-padding,dy:-padding))) {
+            if !hiddenByOverlappingWindow || panel.isPresented {
+                dismissActions(animated:false)
+                view.resetHover()
+            }
+            hiddenByOverlappingWindow = true
+            // End a fade immediately if a fast-moving window has reached the bar.
+            panel.conceal(animated:animated && !(panel.isVisible && covered(currentRect)),duration:0.09)
+            return
+        }
+        hiddenByOverlappingWindow = false
+        let interacting = controls?.panel.isPresented == true ||
+            (panel.isPresented && NSEvent.pressedMouseButtons & 1 != 0)
+        if !autoHides || visibility.visible(pointer:Display.mouse,boundary:boundary,
+            now:ProcessInfo.processInfo.systemUptime,presented:panel.isPresented,interacting:interacting) {
+            panel.reveal(animated:animated)
+        } else if panel.isPresented {
+            panel.conceal(animated:animated)
+            view.resetHover()
+        }
+    }
+    func hide(animated: Bool = false) {
         guard !dragging else { return }
         panelTarget = nil
+        hiddenByOverlappingWindow = false
+        visibility = DividerVisibility()
         dismissActions(animated:false)
-        panel.conceal(animated:false)
+        view.stopTracking()
+        panel.conceal(animated:animated && Settings.shared.values.motion.isEnabled,duration:0.09)
         view.resetHover()
     }
 }

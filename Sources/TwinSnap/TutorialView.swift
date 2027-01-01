@@ -4,6 +4,7 @@ import TwinSnapCore
 struct TutorialView: View {
     @ObservedObject private var settings = Settings.shared
     @ViewState private var trusted = Accessibility.trusted
+    @ViewState private var showingGuide = !Accessibility.trusted
     private var accent: Color { Color(nsColor:settings.color) }
     let openPermissions: () -> Void
     let confirm: () -> Void
@@ -61,6 +62,12 @@ struct TutorialView: View {
         .tint(accent)
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in
             trusted = Accessibility.trusted
+        }
+        .sheet(isPresented:$showingGuide) {
+            PermissionGuide {
+                trusted = Accessibility.trusted
+                showingGuide = false
+            }
         }
         .onChange(of:settings.message) { _ in trusted = Accessibility.trusted }
     }

@@ -1,4 +1,4 @@
-# SplitBar 2.1
+# SplitBar 2.1.1
 <p align="center">
   <img src="icon2.png" width="128" alt="SplitBar Icon">
 </p>
@@ -15,15 +15,14 @@ Resizing each window individually can be tedious. SplitBar lets you resize two a
 
 One handle. Two windows. Effortless resizing.
 
-### What's new in 2.1
+### What's new in 2.1.1
 
-- **Redesigned settings.** Browse settings in a sidebar and try your divider, gap, margin, and preview opacity in a draggable live preview.
-- **Cleaner controls.** The menu bar popover puts common layouts at the top. Click a divider to open a compact toolbar for swapping windows, balancing them, rotating the split, or restoring the previous arrangement.
-- **Clearer drag feedback.** The current split ratio appears as soon as you start dragging the divider.
-- **More accent colors.** Choose from 23 accents, including Black. Dark Mode can keep the selected accent or switch to Black.
-- **Permission guidance for macOS 27.3.** SplitBar points to the app-control settings on your macOS version.
+- Split handles fade in place when another window approaches, including when a window is restored from the Dock.
+- The settings sidebar uses a neutral background and monochrome icons tinted with your chosen accent.
+- Three-window resizing redistributes space along the row or column as windows reach their minimum size. Direction changes in a three-column layout keep the selected pair together.
+- Choose live resizing or a preview guide that applies the layout when you release the handle.
 
-[Download SplitBar 2.1 for Mac](https://github.com/Heon0420/SplitBar/releases/download/v2.1/SplitBar-2.1.dmg) · [Release notes](https://github.com/Heon0420/SplitBar/releases/tag/v2.1)
+[Download SplitBar 2.1.1 for Mac](https://github.com/Heon0420/SplitBar/releases/download/v2.1.1/SplitBar-2.1.1.dmg) · [Release notes](https://github.com/Heon0420/SplitBar/releases/tag/v2.1.1)
 
 ### Features
 
@@ -45,7 +44,7 @@ https://github.com/user-attachments/assets/c9fc691b-c5de-4952-86e4-7cff617de28b
 
 ## Installation
 
-1. Open `SplitBar-2.1.dmg` and drag **SplitBar** into **Applications**.
+1. Open `SplitBar-2.1.1.dmg` and drag **SplitBar** into **Applications**.
 2. Launch SplitBar from Applications. Click **Permission Settings** to open the app-control page for your macOS version. In Privacy & Security, look for **Accessibility** on macOS 13–26, **Device Control and Data Access** on macOS 27.0–27.2, or **System & App Protection Override** on macOS 27.3. If SplitBar is missing from the list, use the add button and select the installed app.
 3. Select one window and press `⌃⌥←`. Select another window and press `⌃⌥→`. Drag the divider between them to resize both windows.
 
@@ -57,7 +56,7 @@ The GitHub installer is self-signed. If you’re upgrading from an earlier build
 
 ## Updates
 
-If you are using 1.0, download and install 2.1 from GitHub. Under **Settings → Sync & About**, you can check for updates now or turn daily checks on or off. When a newer release is available, confirm the download and installation in the update window. Sparkle verifies the signed feed and disk image before installation.
+If you are using 1.0, download and install 2.1.1 from GitHub. Under **Settings → Sync & About**, you can check for updates now or turn daily checks on or off. When a newer release is available, confirm the download and installation in the update window. Sparkle verifies the signed feed and disk image before installation.
 
 To publish an update, increase both version fields in `Resources/Info.plist` and run `bash ./Scripts/release.sh` on the release Mac. Attach **both** the resulting DMG and `dist/appcast.xml` to the same stable GitHub release using the tag printed by the script. Set it as the latest release. The Sparkle EdDSA private key belongs in the release Mac’s Keychain under account `dev.splitbar.updates`. Keep a secure backup for future releases. It is separate from an Apple Developer ID certificate.
 
@@ -124,7 +123,7 @@ chmod +x Scripts/*.sh
 ```
 
 - `.build/package/SplitBar.app` is the arm64 app used for packaging.
-- `dist/SplitBar-2.1.dmg` is the Finder drag-to-install disk image.
+- `dist/SplitBar-2.1.1.dmg` is the Finder drag-to-install disk image.
 - `Scripts/test.sh` runs the core tests without the full Xcode installation. With Xcode installed, you can also run `swift test`.
 
 ```sh
@@ -148,7 +147,7 @@ export SPLITBAR_NOTARY_PROFILE=SplitBarNotary
 ./Scripts/package-dmg.sh
 ```
 
-The packaging script replaces `dist/SplitBar-2.1.dmg` after Apple accepts the signed disk image and it passes ticket and Gatekeeper checks.
+The packaging script replaces `dist/SplitBar-2.1.1.dmg` after Apple accepts the signed disk image and it passes ticket and Gatekeeper checks.
 
 ## Bug reports and license
 

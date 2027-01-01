@@ -2,11 +2,12 @@ import CoreGraphics
 import Foundation
 
 public enum GroupLayout: String, CaseIterable {
+    private static let inwardSnapTolerance: CGFloat = 24
     case equalHalves, equalThirds, tiledThirds
 
     public var title: String {
         switch self {
-        case .equalHalves: return L10n.text("창 2개 균등 배치")
+        case .equalHalves: return L10n.text("2분할")
         case .equalThirds: return L10n.text("창 3개 균등 배치")
         case .tiledThirds: return L10n.text("T자 3분할")
         }
@@ -72,12 +73,20 @@ public enum GroupLayout: String, CaseIterable {
 
     public struct Fitting {
         private let equalTargets: [CGRect]
+        private let workArea: CGRect?
         private let gap: CGFloat
         private var preferredShapeRejected = false
         public private(set) var minimums: [Int: CGSize]
+        private var snapMinimums: [Int:CGSize] = [:]
+        private var effectiveMinimums: [Int:CGSize] {
+            minimums.merging(snapMinimums) { a,b in
+                CGSize(width:max(a.width,b.width),height:max(a.height,b.height))
+            }
+        }
         public private(set) var restrictions: [Int: CGSize] = [:]
 
-        public init(targets: [CGRect], gap: CGFloat, knownMinimums: [Int: CGSize]) {
+        public init(targets: [CGRect], gap: CGFloat, knownMinimums: [Int: CGSize], workArea: CGRect? = nil) {
+            self.workArea = workArea
             equalTargets = targets
             self.gap = gap
             minimums = knownMinimums
@@ -90,20 +99,53 @@ public enum GroupLayout: String, CaseIterable {
         }
 
         public var targets: [CGRect]? {
+            if !preferredShapeRejected, restrictions.isEmpty { return equalTargets }
+            let area = equalTargets.reduce(CGRect.null) { $0.union($1) }
+            let expandedArea = workArea.flatMap { workArea in
+                workArea.width > area.width+1 || workArea.height > area.height+1 ? workArea : nil
+            }
+
+            if equalTargets.count == 2 {
+                let fitted: [CGRect]?
+                if equalTargets[0].width != equalTargets[1].width,
+                   equalTargets[0].minY == equalTargets[1].minY {
+                    let order = equalTargets[0].minX < equalTargets[1].minX ? [0,1] : [1,0]
+                    let plan = Rotation(axis:.sideBySide,targets:order.map { equalTargets[$0] })
+                    let limits = [0:effectiveMinimums[order[0]] ?? .zero,1:effectiveMinimums[order[1]] ?? .zero]
+                    fitted = plan.fit(limits).map { fitted in order.map { fitted[$0] } }
+                } else {
+                    fitted = GroupLayout.fitTargets(equalTargets,minimumSizes:effectiveMinimums,gap:gap)
+                }
+                if let fitted { return fitted }
+                guard let expandedArea,
+                      let columns = GroupLayout.equalHalves.targets(for:equalTargets,in:expandedArea,gap:gap,margin:0)
+                else { return nil }
+                return GroupLayout.fitTargets(columns,minimumSizes:effectiveMinimums,gap:gap)
+            }
             guard equalTargets.count == 3 else {
-                return restrictions.isEmpty ? equalTargets
-                    : GroupLayout.fitTargets(equalTargets,minimumSizes:minimums,gap:gap)
+                return GroupLayout.fitTargets(equalTargets,minimumSizes:effectiveMinimums,gap:gap)
             }
             let prefersT = GroupLayout.isTLayout(equalTargets)
-            if !preferredShapeRejected, restrictions.isEmpty { return equalTargets }
             if !preferredShapeRejected, let preferred = fit(usesT:prefersT) { return preferred }
-            return fit(usesT:!prefersT)
+            if let alternate = fit(usesT:!prefersT) { return alternate }
+            if let rows = fitRows(in:area) { return rows }
+            guard let expandedArea else { return nil }
+            if let tiles = GroupLayout.tiledThirds.targets(for:equalTargets,in:expandedArea,gap:gap,margin:0),
+               let fitted = GroupLayout.fitTTargets(tiles,minimumSizes:effectiveMinimums,gap:gap) { return fitted }
+            if let columns = GroupLayout.equalThirds.targets(for:equalTargets,in:expandedArea,gap:gap,margin:0),
+               let fitted = GroupLayout.fitTargets(columns,minimumSizes:effectiveMinimums,gap:gap) { return fitted }
+            return fitRows(in:expandedArea)
         }
 
         private func fit(usesT: Bool) -> [CGRect]? {
-            if usesT { return GroupLayout.fitTTargets(equalTargets,minimumSizes:minimums,gap:gap) }
+            if usesT { return GroupLayout.fitTTargets(equalTargets,minimumSizes:effectiveMinimums,gap:gap) }
             let columns = GroupLayout.straightTargets(equalTargets,gap:gap)
-            return GroupLayout.fitTargets(columns,minimumSizes:minimums,gap:gap)
+            return GroupLayout.fitTargets(columns,minimumSizes:effectiveMinimums,gap:gap)
+        }
+
+        private func fitRows(in area: CGRect) -> [CGRect]? {
+            let rows = GroupLayout.horizontalRowTargets(equalTargets,in:area,gap:gap)
+            return GroupLayout.fitTargets(rows,minimumSizes:effectiveMinimums,gap:gap)
         }
 
         public mutating func retry(after rejected: [Mismatch], requested: [CGRect]) -> [CGRect]? {
@@ -119,14 +161,31 @@ public enum GroupLayout: String, CaseIterable {
             var changed = false
             for mismatch in rejected {
                 let index = mismatch.index
-                let observed = mismatch.minimumSize(for:requested[index])
+                let target = requested[index]
+                let actual = mismatch.actual
+                let observed = mismatch.minimumSize(for:target)
                 let prior = minimums[index] ?? .zero
                 let updated = CGSize(width:max(prior.width,observed.width),height:max(prior.height,observed.height))
-                guard updated != prior else { continue }
-                minimums[index] = updated
+                if updated != prior {
+                    minimums[index] = updated
+                    changed = true
+                }
+                // Small upward rounding applies to this placement, not every
+                // future size of the window.
+                var snap = snapMinimums[index] ?? .zero
+                let previousSnap = snap
+                if abs(actual.minX-target.minX) <= 3 && abs(actual.minY-target.minY) <= 3 {
+                    if observed.width == 0 && actual.width > target.width+0.5 { snap.width = max(snap.width,actual.width) }
+                    if observed.height == 0 && actual.height > target.height+0.5 { snap.height = max(snap.height,actual.height) }
+                }
+                if snap != previousSnap {
+                    snapMinimums[index] = snap
+                    changed = true
+                }
                 let restriction = restrictions[index] ?? .zero
-                restrictions[index] = CGSize(width:max(restriction.width,observed.width),height:max(restriction.height,observed.height))
-                changed = true
+                let applied = CGSize(width:max(restriction.width,observed.width,snap.width),
+                                     height:max(restriction.height,observed.height,snap.height))
+                if applied != .zero { restrictions[index] = applied }
             }
             return changed
         }
@@ -134,6 +193,19 @@ public enum GroupLayout: String, CaseIterable {
 
     public static func isTLayout(_ targets: [CGRect]) -> Bool {
         targets.count == 3 && Set(targets.map(\.minX)).count == 2 && Set(targets.map(\.minY)).count == 2
+    }
+
+    private static func horizontalRowTargets(_ targets: [CGRect], in area: CGRect, gap: CGFloat) -> [CGRect] {
+        let order = targets.indices.sorted {
+            targets[$0].minY == targets[$1].minY ? targets[$0].minX < targets[$1].minX : targets[$0].minY < targets[$1].minY
+        }
+        let rows = (0..<targets.count).map {
+            Geometry.fit(unit:CGRect(x:0,y:Double($0)/Double(targets.count),width:1,height:1/Double(targets.count)),
+                         in:area,gap:gap,margin:0)
+        }
+        var result = targets
+        for (index, frame) in zip(order, rows) { result[index] = frame }
+        return result
     }
 
     private static func straightTargets(_ targets: [CGRect], gap: CGFloat) -> [CGRect] {
@@ -155,6 +227,8 @@ public enum GroupLayout: String, CaseIterable {
         let area = targets.reduce(CGRect.null) { $0.union($1) }
         let existingT = isTLayout(targets)
         let order = targets.indices.sorted {
+            let spans: (CGRect) -> Bool = { $0.width >= area.width-1 || $0.height >= area.height-1 }
+            if existingT, spans(targets[$0]) != spans(targets[$1]) { return spans(targets[$0]) }
             let a = existingT ? targets[$0].width*targets[$0].height : minimumSizes[$0]?.width ?? 0
             let b = existingT ? targets[$1].width*targets[$1].height : minimumSizes[$1]?.width ?? 0
             return a == b ? $0 < $1 : a > b
@@ -218,18 +292,27 @@ public enum GroupLayout: String, CaseIterable {
 
     private static func fittedSegments(minima: [CGFloat], start: CGFloat, end: CGFloat, gap: CGFloat)
         -> [(origin: CGFloat, length: CGFloat)]? {
-        let slack = end-start-minima.reduce(0,+)
+        let required = minima.map { $0.rounded(.up) }
+        let totalSpan = (end-start).rounded(.down)
+        let slack = totalSpan-required.reduce(0,+)
         guard slack >= 0 else { return nil }
-        let gaps = CGFloat(minima.count-1)
+        let gaps = CGFloat(required.count-1)
         let gap = gaps > 0 ? min(gap,floor(slack/gaps)) : 0
-        var available = end-start-gaps*gap
-        var lengths = minima
+        var available = totalSpan-gaps*gap
+        var lengths = required
         // Give larger minima their share first, then divide the remaining space evenly.
-        let largestFirst = minima.indices.sorted { minima[$0] > minima[$1] }
+        let largestFirst = required.indices.sorted { required[$0] > required[$1] }
         for (offset, index) in largestFirst.enumerated() {
-            let fairShare = available / CGFloat(minima.count - offset)
-            lengths[index] = max(minima[index],fairShare)
+            let fairShare = (available / CGFloat(required.count - offset)).rounded(.down)
+            lengths[index] = max(required[index],fairShare)
             available -= lengths[index]
+        }
+        var remainder = Int(available.rounded(.down))
+        if remainder > 0 {
+            for index in largestFirst.reversed() where remainder > 0 {
+                lengths[index] += 1
+                remainder -= 1
+            }
         }
         var origin = start
         return lengths.indices.map { index in
@@ -257,15 +340,15 @@ public enum GroupLayout: String, CaseIterable {
         for (i, transition) in transitions.enumerated() where read(i).map({ !Geometry.approximately($0,transition.to,tolerance:1) }) ?? true {
             _ = write(i, transition.to)
         }
-        var pending = mismatches(in:transitions,read:read)
+        var pending = mismatches(in:transitions,read:read,allowInwardSnap:recover == nil)
         if !pending.isEmpty, let recover {
             // Some applications report their former frame while applying Accessibility writes.
             settle()
-            pending = mismatches(in:transitions,read:read)
+            pending = mismatches(in:transitions,read:read,allowInwardSnap:false)
             if !pending.isEmpty {
                 for (i, _) in pending { recover(i,transitions[i].to) }
                 settle()
-                pending = mismatches(in:transitions,read:read)
+                pending = mismatches(in:transitions,read:read,allowInwardSnap:true)
             }
         }
         guard !pending.isEmpty else { return .placed }
@@ -283,18 +366,30 @@ public enum GroupLayout: String, CaseIterable {
         }
     }
 
-    private static func mismatches(in transitions: [FrameTransition], read: (Int) -> CGRect?)
+    public static func acceptsGridSnap(_ frame: CGRect, target: CGRect, originTolerance: CGFloat = 3) -> Bool {
+        abs(frame.minX-target.minX) <= originTolerance && abs(frame.minY-target.minY) <= originTolerance &&
+            frame.width > 0 && (-3...inwardSnapTolerance).contains(target.width-frame.width) &&
+            frame.height > 0 && (-3...inwardSnapTolerance).contains(target.height-frame.height)
+    }
+
+    public static func matchesSettledTargets(_ transitions: [FrameTransition], read: (Int) -> CGRect?) -> Bool {
+        mismatches(in:transitions,read:read,allowInwardSnap:true).isEmpty
+    }
+
+    private static func mismatches(in transitions: [FrameTransition], read: (Int) -> CGRect?, allowInwardSnap: Bool)
         -> [(Int, CGRect?)] {
         let frames = transitions.indices.map(read)
         return transitions.indices.compactMap { i in
             guard let frame = frames[i] else { return (i,nil) }
-            if frame == transitions[i].to { return nil }
             // Rounding tolerance must not turn an overlap into a successful split.
             let overlaps = frames.indices.contains { j in
                 i != j && !transitions[i].to.intersects(transitions[j].to) &&
                     frames[j].map { frame.intersects($0) } == true
             }
-            if !overlaps && Geometry.approximately(frame,transitions[i].to) { return nil }
+            let target = transitions[i].to
+            if frame == target { return nil }
+            if !overlaps && (Geometry.approximately(frame,target) ||
+                             (allowInwardSnap && acceptsGridSnap(frame,target:target))) { return nil }
             return (i,frame)
         }
     }
@@ -317,5 +412,78 @@ public struct GroupSelection {
         }
         slots[activeSlot] = id
         if let next = slots.firstIndex(of:nil) { activeSlot = next }
+    }
+}
+
+extension GroupLayout {
+    /// A failed pair rotation in a row of three can keep one of the two
+    /// requested windows spanning the display and stack the adjacent pair.
+    /// Only use the existing footprint. A floating neighbor is never eligible.
+    public static func alternateRotation(frames: [CGRect], from axis: PairAxis,
+                                         gap: CGFloat, minimums: [Int:CGSize]) -> [CGRect]? {
+        guard frames.count == 3 else { return nil }
+        if isTLayout(frames) {
+            let targetAxis: PairAxis = axis == .stacked ? .sideBySide : .stacked
+            let slots = frames.map(targetAxis.oriented)
+            let bounds = slots.reduce(CGRect.null) { $0.union($1) }
+            let minima = slots.indices.map {
+                targetAxis.oriented(CGRect(origin:.zero,size:minimums[$0] ?? .zero))
+            }
+            let spans = minima.map { max(1,$0.width.rounded(.up)) }
+            let slack = bounds.width.rounded(.down)-spans.reduce(0,+)
+            guard slack >= 0, minima.allSatisfy({ $0.height <= bounds.height }) else { return nil }
+            let spacing = min(gap,floor(slack/2))
+            let neighborSpan = min(max(spans[2],slots[2].width.rounded(.down)),
+                                   bounds.width-2*spacing-spans[0]-spans[1])
+            let neighborFirst = slots[2].minX < slots[0].minX
+            let start = neighborFirst ? bounds.minX+neighborSpan+spacing : bounds.minX
+            let end = neighborFirst ? bounds.maxX : bounds.maxX-neighborSpan-spacing
+            guard let pair = fittedSegments(minima:Array(spans.prefix(2)),start:start,end:end,gap:spacing)
+            else { return nil }
+            let neighborOrigin = neighborFirst ? bounds.minX : bounds.maxX-neighborSpan
+            return (pair+[(origin:neighborOrigin,length:neighborSpan)]).map {
+                targetAxis.oriented(CGRect(x:$0.origin,y:bounds.minY,width:$0.length,height:bounds.height))
+            }
+        }
+        let row = frames.map(axis.oriented)
+        let order = row.indices.sorted { row[$0].minX < row[$1].minX }
+        guard order[1] != 2, row[0].minX < row[1].minX,
+              row.allSatisfy({ abs($0.minY-row[0].minY) <= 2 && abs($0.maxY-row[0].maxY) <= 2 }),
+              zip(order,order.dropFirst()).allSatisfy({ a,b in
+                  (0...PairBoundary.maximumGap(configured:gap)).contains(row[b].minX-row[a].maxX)
+              }) else { return nil }
+        let outside = order[0] == 2 ? order[2] : order[0]
+        let bounds = row.reduce(CGRect.null) { $0.union($1) }
+        let wholeLeft = order[0] == 2
+        let spacing = gap
+        func minimum(_ i: Int) -> CGRect {
+            axis.oriented(CGRect(origin:.zero,size:minimums[i] ?? .zero))
+        }
+        let candidates = ([outside] + order.filter { $0 != outside }).sorted {
+            minimum($0).height > minimum($1).height
+        }
+        for whole in candidates {
+            let stacked = order.filter { $0 != whole }
+            let wholeMinimum = minimum(whole)
+            let minWholeWidth = max(1,wholeMinimum.width.rounded(.up))
+            let minStackedWidth = max(1,stacked.map { minimum($0).width.rounded(.up) }.max() ?? 0)
+            let width = min(max(row[outside].width,minWholeWidth),bounds.width-spacing-minStackedWidth)
+            let minTop = max(1,minimum(stacked[0]).height.rounded(.up))
+            let minBottom = max(1,minimum(stacked[1]).height.rounded(.up))
+            guard width >= minWholeWidth, wholeMinimum.height <= bounds.height,
+                  minTop+minBottom <= bounds.height else { continue }
+            let stackGap = min(gap,max(0,(bounds.height-minTop-minBottom).rounded(.down)))
+            let available = bounds.height-stackGap
+            let top = min(max((available/2).rounded(),minTop),available-minBottom)
+            let wholeX = wholeLeft ? bounds.minX : bounds.maxX-width
+            let pairX = wholeLeft ? bounds.minX+width+spacing : bounds.minX
+            let splitWidth = bounds.width-width-spacing
+            var result = frames
+            result[whole] = axis.oriented(CGRect(x:wholeX,y:bounds.minY,width:width,height:bounds.height))
+            result[stacked[0]] = axis.oriented(CGRect(x:pairX,y:bounds.minY,width:splitWidth,height:top))
+            result[stacked[1]] = axis.oriented(CGRect(x:pairX,y:bounds.minY+top+stackGap,width:splitWidth,height:available-top))
+            return result
+        }
+        return nil
     }
 }

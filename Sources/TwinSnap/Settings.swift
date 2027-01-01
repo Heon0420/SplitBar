@@ -215,14 +215,34 @@ struct Preferences: Codable, Equatable {
     }
     var showMenuIcon = true
     var portraitThirds = true
-    var gap = 2.0
-    var margin = 0.0
+    var gap: Double { 2 }
+    var margin: Double { 0 }
     var edgeThreshold = 14.0
     var snapDelay = 0.18
     var handleWidth = 12.0
     var handleHeight = 60.0
     var previewOpacity = 0.30
     var accent = "blue"
+    private var preserveEdge: Bool?
+    private var dragPreviewOnly: Bool?
+    private var hideHandles: Bool?
+    private var hiddenHandleApps: [String]?
+    var smartSplit: Bool {
+        get { preserveEdge ?? true }
+        set { preserveEdge = newValue }
+    }
+    var dividerDragPreview: Bool {
+        get { dragPreviewOnly ?? true }
+        set { dragPreviewOnly = newValue }
+    }
+    var autoHideAll: Bool {
+        get { hideHandles ?? false }
+        set { hideHandles = newValue }
+    }
+    var autoHideApps: [String] {
+        get { hiddenHandleApps ?? [] }
+        set { hiddenHandleApps = newValue }
+    }
     var ignoredApps: [String] = []
     var shortcuts = Shortcut.defaults
     var customLayouts: [CustomLayout] = []
@@ -248,8 +268,6 @@ struct Preferences: Codable, Equatable {
     var motion: MotionPreferences { motionOverrides ?? MotionPreferences() }
     mutating func resetAppearance() {
         let defaults = Preferences()
-        gap = defaults.gap
-        margin = defaults.margin
         handleWidth = defaults.handleWidth
         handleHeight = defaults.handleHeight
         previewOpacity = defaults.previewOpacity
@@ -266,7 +284,6 @@ struct Preferences: Codable, Equatable {
         shortcuts = shortcuts.filter { !retired.contains($0.key) }
         zoneCommands = zoneCommands.filter { $0.value != "group4" && !retired.contains($0.value) }
         greenCommands.removeAll { retired.contains($0) }
-        gap = bounded(gap,0,40,defaults.gap); margin = bounded(margin,0,80,defaults.margin)
         for layout in GroupLayout.allCases { shortcuts.removeValue(forKey:layout.rawValue) }
         if numberedGroupShortcutsMigrated != true {
             for layout in GroupLayout.allCases {

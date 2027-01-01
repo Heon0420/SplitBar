@@ -3,6 +3,7 @@ import CoreGraphics
 /// A rotation owns the original pair's footprint. Preserve the requested ratio
 /// unless constrained, and spend the gap before giving up on the split.
 public struct Rotation {
+    private static let inwardSnapTolerance: CGFloat = 24
     public enum Outcome: Equatable {
         case placed([CGRect])
         case constrained([Int:CGSize])
@@ -27,7 +28,7 @@ public struct Rotation {
         guard sizes.allSatisfy({ $0.height <= area.height }) else { return nil }
         let a = max(1,sizes[0].width.rounded(.up)), b = max(1,sizes[1].width.rounded(.up))
         guard a+b <= area.width else { return nil }
-        let spacing = min(gap,area.width-a-b)
+        let spacing = min(gap,max(0,(area.width-a-b).rounded(.down)))
         let width = min(max(preferred.rounded(),a),area.width-spacing-b)
         let edge = area.minX+width+spacing
         return [CGRect(x:area.minX,y:area.minY,width:width,height:area.height),
@@ -35,16 +36,28 @@ public struct Rotation {
     }
 
     public func accepts(_ frames: [CGRect]) -> Bool {
+        fitsFootprint(frames,inward:Self.inwardSnapTolerance)
+    }
+
+    private func fitsFootprint(_ frames: [CGRect], inward: CGFloat) -> Bool {
         guard frames.count == 2 else { return false }
         let a = axis.oriented(frames[0]), b = axis.oriented(frames[1])
         let space = b.minX-a.maxX
-        return space >= 0 && space <= gap+2 &&
-            abs(a.minX-area.minX) <= 2 && abs(b.maxX-area.maxX) <= 2 &&
-            [a,b].allSatisfy { $0.width > 0 && abs($0.minY-area.minY) <= 2 && abs($0.maxY-area.maxY) <= 2 }
+        return space >= 0 && space <= gap+inward &&
+            abs(a.minX-area.minX) <= 2 && (-2...inward).contains(area.maxX-b.maxX) &&
+            [a,b].allSatisfy {
+                $0.width > 0 && $0.height > 0 && abs($0.minY-area.minY) <= 2 &&
+                    (-2...inward).contains(area.maxY-$0.maxY)
+            }
     }
 
     private func matches(_ frames: [CGRect], targets: [CGRect]) -> Bool {
-        accepts(frames) && zip(frames,targets).allSatisfy { Geometry.approximately($0,$1,tolerance:2) }
+        fitsFootprint(frames,inward:2) &&
+            zip(frames,targets).allSatisfy { Geometry.approximately($0,$1,tolerance:2) }
+    }
+
+    private static func fitsCrossSpan(_ actual: CGFloat, requested: CGFloat) -> Bool {
+        actual > 0 && (-2...inwardSnapTolerance).contains(requested-actual)
     }
 
     private func minimumSize(for span: CGFloat) -> CGSize {
@@ -59,7 +72,8 @@ public struct Rotation {
         for i in targets.indices {
             let observed = axis.oriented(actual[i]), old = axis.oriented(prior[i])
             let wanted = axis.oriented(targets[i]), start = axis.oriented(origins[i])
-            guard abs(observed.height-wanted.height) <= 2, abs(old.height-wanted.height) <= 2,
+            guard Self.fitsCrossSpan(observed.height,requested:wanted.height),
+                  Self.fitsCrossSpan(old.height,requested:wanted.height),
                   abs(observed.width-old.width) <= 1 else { continue }
             if let previous = limits[i], observed.width+0.5 < axis.oriented(CGRect(origin:.zero,size:previous)).width {
                 next.removeValue(forKey:i)
@@ -87,7 +101,7 @@ public struct Rotation {
 
     /// Re-test each apparent floor independently, even if the sum appears impossible.
     /// Never use live input until both ordinary attempts have been exhausted.
-    private func resolveConflict(_ limits: [Int:CGSize], read: (Int) -> CGRect?,
+    private func resolveConflict(_ limits: [Int:CGSize], origins: [CGRect], read: (Int) -> CGRect?,
                                  write: (Int,CGRect) -> Void, wait: () -> Void,
                                  edgeResize: ((Int,CGRect) -> Bool)?, cancelled: () -> Bool) -> Outcome {
         var spans = (0..<2).map { axis.oriented(CGRect(origin:.zero,size:limits[$0] ?? .zero)).width }
@@ -108,13 +122,33 @@ public struct Rotation {
                 guard available > 0 else { return .rejected }
                 let width = available-min(gap,max(0,available-1))
                 if native {
+                    // Keep the requested ratio when possible, but reserve no gap
+                    // before finding the first window's actual native size.
                     let preferredSpan = i == 0 ? preferred : area.width-gap-preferred
-                    // If the partner already shrank via its edge, keep that
-                    // accepted size and fill the remaining space.
-                    let target = slot(i,length:reduced.contains(other) ? width : min(width,max(1,preferredSpan)))
-                    guard edgeResize?(i,target) == true else {
-                        confirmed.remove(i)
-                        continue
+                    let preferredLength = reduced.contains(other) ? width : min(available,max(1,preferredSpan))
+                    let currentSpan = read(i).map { axis.oriented($0).width } ?? spans[i]
+                    guard currentSpan-available <= 48 else { continue }
+                    let target = slot(i,length:max(preferredLength,currentSpan-48))
+                    if edgeResize?(i,target) != true {
+                        guard let frame = read(i) else {
+                            confirmed.remove(i)
+                            continue
+                        }
+                        let actual = axis.oriented(frame)
+                        let requested = axis.oriented(target)
+                        let original = axis.oriented(origins[i])
+                        let movedAlongAxis = abs(actual.minX-original.minX) > 2 ||
+                            abs(actual.width-original.width) > 2
+                        let anchored = abs(actual.minY-requested.minY) <= 2 &&
+                            (abs(actual.minX-requested.minX) <= 2 || abs(actual.maxX-requested.maxX) <= 2)
+                        guard Self.fitsCrossSpan(actual.height,requested:area.height),
+                              actual.width > requested.width+2,
+                              movedAlongAxis || (anchored && abs(actual.width-spans[i]) <= 0.5)
+                        else {
+                            confirmed.remove(i)
+                            continue
+                        }
+                        if actual.width <= available { reduced.insert(i) }
                     }
                 } else {
                     write(i,slot(i,length:width))
@@ -133,14 +167,14 @@ public struct Rotation {
                     if abs(settled.width-measured.width) <= 0.5 { spans[i] = settled.width }
                     measured = settled
                 }
-                guard abs(measured.height-area.height) <= 2 else { return .rejected }
+                guard Self.fitsCrossSpan(measured.height,requested:area.height) else { return .rejected }
                 if native {
                     // A live drag may stop between the AX floor and the request.
                     // Wait for the final redraw before using its size for the partner.
                     wait()
                     guard !cancelled(), let final = read(i) else { return .rejected }
                     let settled = axis.oriented(final)
-                    guard abs(settled.height-area.height) <= 2 else { return .rejected }
+                    guard Self.fitsCrossSpan(settled.height,requested:area.height) else { return .rejected }
                     if settled.width > available && abs(settled.width-measured.width) > 0.5 {
                         wait()
                         guard !cancelled(), let check = read(i),
@@ -157,10 +191,10 @@ public struct Rotation {
                 }
                 confirmed.remove(i)
                 guard measured.width > 0 else { return .rejected }
-                let space = min(gap,available-measured.width)
+                let space = min(gap,max(0,(available-measured.width).rounded(.down)))
                 let partner = slot(other,length:area.width-measured.width-space)
                 let current = [0,1].compactMap(read)
-                if accepts(current) { return .placed(current) }
+                if fitsFootprint(current,inward:2) { return .placed(current) }
                 write(other,partner)
                 wait()
                 guard !cancelled() else { return .rejected }
@@ -185,9 +219,15 @@ public struct Rotation {
 
         for attempt in 0..<4 {
             guard !cancelled() else { return .rejected }
+            var wrote = false
             for i in targets.indices {
                 if let frame = read(i), Geometry.approximately(frame,targets[i],tolerance:0.49) { continue }
                 write(i,targets[i])
+                wrote = true
+            }
+            if attempt == 0, !wrote {
+                let current = sample()
+                if !cancelled(), matches(current,targets:targets) { return .placed(current) }
             }
             wait()
             guard !cancelled() else { return .rejected }
@@ -209,12 +249,12 @@ public struct Rotation {
             if next != limits {
                 limits = next
                 guard let fitted = fit(limits) else {
-                    return resolveConflict(limits,read:read,write:write,wait:wait,edgeResize:edgeResize,cancelled:cancelled)
+                    return resolveConflict(limits,origins:origins,read:read,write:write,wait:wait,edgeResize:edgeResize,cancelled:cancelled)
                 }
                 targets = fitted
             } else if attempt == 0 {
                 targets = retryTargets(initial:initial,actual:actual)
-            } else if prior == actual { return .rejected }
+            } else if attempt >= 2 && prior == actual { return .rejected }
         }
         return .rejected
     }

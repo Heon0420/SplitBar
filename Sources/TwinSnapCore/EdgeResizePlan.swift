@@ -16,7 +16,8 @@ public struct EdgeResizePlan {
         let start = CGRect(x:trailing ? to.maxX-from.width : to.minX,
                            y:to.minY,width:from.width,height:from.height)
         anchor = axis.oriented(start)
-        guard bounds.insetBy(dx:-1,dy:-1).contains(anchor), bounds.contains(target) else { return nil }
+        let allowed = bounds.insetBy(dx:-1,dy:-1)
+        guard allowed.contains(anchor), allowed.contains(target) else { return nil }
         let point = CGPoint(x:trailing ? start.minX+1 : start.maxX-1,
                             y:start.minY+(start.height*crossFraction).rounded())
         edge = axis.oriented(point)

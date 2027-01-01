@@ -9,12 +9,13 @@ import TwinSnapCore
 typealias ViewState<Value> = SwiftUI.State<Value>
 
 struct SettingsView: View {
-    static let tabs = ["일반","단축키","드래그 / 초록 버튼","사용자 배치","무시할 앱","애니메이션","동기화 / 정보"]
-    private static let tabIcons = ["gearshape","command","cursorarrow","rectangle.split.3x1","nosign","clock","info.circle"]
+    static let tabs = ["일반","조절 방식","단축키","드래그 / 초록 버튼","사용자 배치","앱별 설정","애니메이션","동기화 / 정보"]
+    private static let tabIcons = ["gearshape","rectangle.split.2x1","command","cursorarrow","rectangle.split.3x1","square.stack","clock","info.circle"]
     private var accent: Color { Color(nsColor:settings.values.effectiveAccent(isDark:colorScheme == .dark).color) }
     @ObservedObject var settings = Settings.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewState private var showingGuide = AppBuild.isDesignPreview && CommandLine.arguments.contains("--permission-guide")
     @ViewState private var tab = 0
     @ViewState private var showingAccents = false
     @ViewState private var appearanceDraft: [WritableKeyPath<Preferences,Double>:Double] = [:]
@@ -46,6 +47,7 @@ struct SettingsView: View {
                 Divider()
                 notices
                 selectedPane
+                    .scrollContentBackground(.hidden)
                     .id(tab)
                     .transition(.opacity)
                     .frame(maxWidth:.infinity,maxHeight:.infinity)
@@ -56,10 +58,10 @@ struct SettingsView: View {
                 }
             }
         }
+        .background(Color(nsColor:.textBackgroundColor))
         .frame(minWidth:750,minHeight:540)
-        .font(.system(size:15))
+        .font(.body)
         .buttonStyle(SettingsActionButtonStyle())
-        .background(Color(nsColor:.windowBackgroundColor))
         .tint(accent)
         .onChange(of: settings.values) { _ in settings.save() }
         .environment(\.locale, Locale(identifier:settings.values.appLanguage.rawValue))
@@ -71,6 +73,9 @@ struct SettingsView: View {
                 if let shortcut { settings.values.shortcuts[item.id] = shortcut }
                 recording = nil; recorderState(false)
             })
+        }
+        .sheet(isPresented:$showingGuide) {
+            PermissionGuide { showingGuide = false }
         }
         .sheet(item: $customEditor) { value in
             CustomEditor(value: value) { edited in
@@ -91,75 +96,68 @@ struct SettingsView: View {
         return (accent,Color(nsColor:settings.values.accentForeground))
     }
 
-    private var sidebarBackground: Color {
-        colorScheme == .dark ? Color(nsColor:.underPageBackgroundColor) : Color(red:0.91,green:0.93,blue:0.97)
-    }
-
     private var sidebarBrand: some View {
-        VStack(spacing:4) {
+        HStack(spacing:8) {
             Image(nsImage:SplitBarBrand.inAppIcon(accent:settings.values.effectiveAccent(isDark:colorScheme == .dark).color))
-                .resizable().scaledToFit().frame(width:72,height:72).accessibilityHidden(true)
-            Text("SplitBar").font(.system(size:20,weight:.semibold))
-            Text(L10n.text("두 창의 경계를, 하나의 손잡이로."))
-                .font(.caption).foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal:false,vertical:true)
+                .resizable().scaledToFit().frame(width:34,height:34).accessibilityHidden(true)
+            VStack(alignment:.leading,spacing:2) {
+                Text("SplitBar").font(.system(size:14,weight:.semibold))
+                Text(AppBuild.isDesignPreview ? L10n.text("디자인 미리보기") :
+                    (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         }
-        .frame(maxWidth:.infinity)
-        .padding(.top,5).padding(.bottom,12)
+        .padding(.horizontal,8).padding(.top,8).padding(.bottom,11)
     }
 
     private var sidebar: some View {
-        VStack(alignment:.leading,spacing:4) {
+        VStack(alignment:.leading,spacing:1) {
             sidebarBrand
             ForEach(Self.tabs.indices,id:\.self) { index in
                 let selected = tab == index
                 Button {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration:0.16)) { tab = index }
                 } label: {
-                    HStack(spacing:10) {
-                        Image(systemName:Self.tabIcons[index]).font(.system(size:15,weight:.medium))
-                            .frame(width:20)
-                            .foregroundStyle(selected ? sidebarSelection.foreground : Color.secondary)
-                        Text(L10n.text(Self.tabs[index]))
+                    HStack(spacing:8) {
+                        Image(systemName:Self.tabIcons[index])
                             .font(.system(size:15,weight:.medium))
+                            .frame(width:22,height:22)
+                            .symbolRenderingMode(.monochrome)
+                            .foregroundStyle(selected ? sidebarSelection.foreground : accent)
+                            .accessibilityHidden(true)
+                        Text(L10n.text(Self.tabs[index]))
+                            .font(.system(size:13,weight:selected ? .semibold : .regular))
                             .foregroundStyle(selected ? sidebarSelection.foreground : Color.primary)
                             .lineLimit(1).minimumScaleFactor(0.82)
                         Spacer(minLength:0)
                     }
-                    .padding(.horizontal,9).frame(height:35)
+                    .padding(.horizontal,10).frame(height:33)
                     .background(selected ? sidebarSelection.background : Color.clear,in:RoundedRectangle(cornerRadius:8))
-                    .overlay {
-                        if selected {
-                            RoundedRectangle(cornerRadius:8).strokeBorder(sidebarSelection.foreground.opacity(0.22),lineWidth:1)
-                        }
-                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
             Spacer()
-            Text(AppBuild.isDesignPreview ? "SplitBar · " + L10n.text("디자인 미리보기") : "SplitBar " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""))
-                .font(.caption).foregroundStyle(.secondary).padding(7)
         }
-        .padding(12)
-        .frame(width:180)
+        .padding(.horizontal,10)
+        .frame(width:196)
         .frame(maxHeight:.infinity)
-        .background(sidebarBackground)
+        .background(Color(nsColor:.windowBackgroundColor))
         .accessibilityElement(children:.contain)
         .accessibilityLabel(L10n.text("설정"))
     }
 
     private var header: some View {
         HStack(spacing:10) {
-            Text(L10n.text(Self.tabs[tab])).font(.title2.weight(.semibold))
+            Text(L10n.text(Self.tabs[tab])).font(.system(size:15,weight:.semibold))
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Label(trusted ? L10n.text("권한 허용됨") : L10n.text("권한 필요"),
                   systemImage:trusted ? "checkmark.circle.fill" : "exclamationmark.circle")
-                .font(.system(size:14,weight:.medium)).foregroundStyle(.secondary)
-                .symbolRenderingMode(.multicolor)
+                .font(.callout)
+                .foregroundStyle(trusted ? accent : Color.secondary)
+                .symbolRenderingMode(.monochrome)
             Button { updater.checkForUpdates(nil) } label: { Image(systemName:"arrow.clockwise") }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(L10n.text("지금 업데이트 확인…"))
@@ -172,7 +170,7 @@ struct SettingsView: View {
     @ViewBuilder private var notices: some View {
         if !trusted {
             HStack(alignment:.center,spacing:10) {
-                Image(systemName:"lock.shield").foregroundStyle(Color.orange)
+                Image(systemName:"lock.shield").foregroundStyle(.secondary)
                 Text(Accessibility.permissionInstructions)
                     .font(.callout).frame(maxWidth:.infinity,alignment:.leading)
                     .fixedSize(horizontal:false,vertical:true)
@@ -204,11 +202,12 @@ struct SettingsView: View {
     @ViewBuilder private var selectedPane: some View {
         switch tab {
         case 0: general
-        case 1: shortcuts
-        case 2: triggers
-        case 3: custom
-        case 4: ignored
-        case 5: animations
+        case 1: resizeMode
+        case 2: shortcuts
+        case 3: triggers
+        case 4: custom
+        case 5: ignored
+        case 6: animations
         default: sync
         }
     }
@@ -237,15 +236,45 @@ struct SettingsView: View {
                 .monospacedDigit().frame(width:65,alignment:.trailing)
         }.disabled(!settings.values.motion.enabled || reduceMotion)
     }
+    private var resizeMode: some View {
+        Form {
+            Section(L10n.text("창 크기 조절 방식")) {
+                Text(L10n.text("분할 바를 드래그하거나 배치를 전환할 때 창이 반응하는 방식을 선택합니다."))
+                    .foregroundStyle(.secondary)
+                HStack(alignment:.top,spacing:12) {
+                    ResizeModeCard(title:L10n.text("실시간 반영"),
+                                   subtitle:L10n.text("드래그하는 동안 창 크기가 즉시 함께 변합니다."),
+                                   badge:L10n.text("기본"),selected:!settings.values.dividerDragPreview,
+                                   previewOnly:false,accent:accent) {
+                        settings.values.dividerDragPreview = false
+                    }
+                    ResizeModeCard(title:L10n.text("가이드라인 미리보기"),
+                                   subtitle:L10n.text("드래그 중에는 가이드라인만 부드럽게 움직이고, 놓을 때 한 번에 적용합니다."),
+                                   badge:nil,selected:settings.values.dividerDragPreview,
+                                   previewOnly:true,accent:accent) {
+                        settings.values.dividerDragPreview = true
+                    }
+                }
+                if !settings.values.linkedResize {
+                    Text(L10n.text("일반 탭에서 '가운데 손잡이로 두 창 함께 조절'을 켜면 드래그 방식이 적용됩니다."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }.formStyle(.grouped)
+    }
+
     var general: some View {
         Form {
-            Section(L10n.text("언어")) {
+            Section {
                 settingsPicker(L10n.text("앱 언어"),selection:b(\.appLanguage)) {
                     ForEach(AppLanguage.allCases,id:\.self) { Text($0.name).tag($0) }
                 }
             }
             Section(L10n.text("창 조절")) {
                 Toggle(L10n.text("가운데 손잡이로 두 창 함께 조절"),isOn: b(\.linkedResize))
+                Toggle(L10n.text("모든 앱에서 분할 바 자동 숨김"),isOn:b(\.autoHideAll))
+                    .disabled(!settings.values.linkedResize)
+                Toggle(L10n.text("2분할 시 가장자리 창 너비 유지"),isOn:b(\.smartSplit))
                 Toggle(L10n.text("드래그 중 분할 비율 표시"),isOn:b(\.splitRatioVisible))
                     .disabled(!settings.values.linkedResize)
                 Toggle(L10n.text("여러 창 연동 조절"),isOn:b(\.multiWindowResize))
@@ -296,11 +325,9 @@ struct SettingsView: View {
 
     private var appearanceControls: some View {
         Group {
-            appearanceSlider(L10n.text("창 사이 간격"),key:\.gap,range:0...40)
-            appearanceSlider(L10n.text("화면 바깥 여백"),key:\.margin,range:0...80)
             appearanceSlider(L10n.text("손잡이 굵기"),key:\.handleWidth,range:8...30)
             appearanceSlider(L10n.text("손잡이 길이"),key:\.handleHeight,range:50...240)
-            appearanceSlider(L10n.text("미리보기 불투명도"),key:\.previewOpacity,range:0.05...0.6,suffix:"",format:"%.2f")
+            appearanceSlider(L10n.text("미리보기 불투명도"),key:\.previewOpacity,range:0.05...0.6,suffix:"",format:"%.2f",step:0.01)
             accentPicker
             settingsPicker(L10n.text("다크 모드 강조 색상"),selection:Binding(
                 get:{ settings.values.darkAppearanceAccent ?? .keepSelected },
@@ -319,7 +346,7 @@ struct SettingsView: View {
     }
 
     private func appearanceSlider(_ title:String,key:WritableKeyPath<Preferences,Double>,
-                                  range:ClosedRange<Double>,suffix:String = " pt",format:String = "%.0f") -> some View {
+                                  range:ClosedRange<Double>,suffix:String = " pt",format:String = "%.0f",step:Double = 1) -> some View {
         let value = Binding(
             get:{ appearanceDraft[key] ?? settings.values[keyPath:key] },
             set:{ newValue in
@@ -329,7 +356,7 @@ struct SettingsView: View {
         )
         return HStack(spacing:12) {
             Text(title).fixedSize(horizontal:false,vertical:true).frame(width:172,alignment:.leading)
-            Slider(value:value,in:range,onEditingChanged:{ editing in
+            Slider(value:value,in:range,step:step,onEditingChanged:{ editing in
                 if editing {
                     appearanceDraft[key] = settings.values[keyPath:key]
                 } else if let updated = appearanceDraft.removeValue(forKey:key) {
@@ -337,7 +364,7 @@ struct SettingsView: View {
                 }
             }) { Text(title) }.labelsHidden()
             Text(String(format:format,value.wrappedValue) + suffix)
-                .font(.system(size:14).monospacedDigit()).foregroundStyle(.secondary)
+                .font(.body.monospacedDigit()).foregroundStyle(.secondary)
                 .frame(width:65,alignment:.trailing)
         }
     }
@@ -469,18 +496,40 @@ struct SettingsView: View {
         }.padding(12)
     }
     var ignored: some View {
-        VStack(alignment: .leading) {
-            Text(L10n.text("선택한 앱에는 배치, 손잡이, 드래그 스냅을 적용하지 않습니다.")).padding(.top,12)
-            List {
-                ForEach(settings.values.ignoredApps,id: \.self) { id in
-                    HStack { Text(id); Spacer(); Button(L10n.text("제외 해제")) { settings.values.ignoredApps.removeAll { $0 == id } } }
+        Form {
+            Section(L10n.text("분할 바 자동 숨김")) {
+                Text(L10n.text("선택한 앱과 맞닿은 분할 바는 경계에 포인터를 가까이 대면 나타납니다."))
+                    .foregroundStyle(.secondary)
+                if settings.values.autoHideAll {
+                    Toggle(L10n.text("모든 앱에서 분할 바 자동 숨김"),isOn:b(\.autoHideAll))
                 }
+                appList(\.autoHideApps).disabled(settings.values.autoHideAll)
             }
-            Button(L10n.text("앱 추가…")) {
-                let panel = NSOpenPanel(); panel.allowedContentTypes = [.application]; panel.directoryURL = URL(fileURLWithPath:"/Applications")
-                if panel.runModal() == .OK, let url = panel.url, let id = Bundle(url:url)?.bundleIdentifier, !settings.values.ignoredApps.contains(id) { settings.values.ignoredApps.append(id) }
+            Section(L10n.text("무시할 앱")) {
+                Text(L10n.text("선택한 앱에는 배치, 손잡이, 드래그 스냅을 적용하지 않습니다."))
+                    .foregroundStyle(.secondary)
+                appList(\.ignoredApps)
             }
-        }.padding(12)
+        }.formStyle(.grouped)
+    }
+
+    @ViewBuilder private func appList(_ key: WritableKeyPath<Preferences,[String]>) -> some View {
+        ForEach(settings.values[keyPath:key],id: \.self) { id in
+            HStack {
+                let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier:id)
+                Text(url?.deletingPathExtension().lastPathComponent ?? id).help(id)
+                Spacer()
+                Button(L10n.text("삭제")) { settings.values[keyPath:key].removeAll { $0 == id } }
+            }
+        }
+        Button(L10n.text("앱 추가…")) {
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = [.application]
+            panel.directoryURL = URL(fileURLWithPath:"/Applications")
+            guard panel.runModal() == .OK, let url = panel.url, let id = Bundle(url:url)?.bundleIdentifier,
+                  !settings.values[keyPath:key].contains(id) else { return }
+            settings.values[keyPath:key].append(id)
+        }
     }
     var sync: some View {
         Form {
@@ -506,6 +555,7 @@ struct SettingsView: View {
             Section(L10n.text("사용 도움말")) {
                 Text(L10n.text("1. 시스템 설정 → 개인정보 보호 및 보안 → {0}에서 SplitBar 허용\n2. 단축키나 메뉴로 창을 좌우 또는 상하로 배치\n3. 세로 손잡이는 좌우로, 가로 손잡이는 상하로 드래그. Option을 누르면 비율 스냅을 일시 해제\n4. 손잡이를 클릭한 뒤 위에 나타나는 화살표 버튼으로 두 창의 자리 바꾸기",Accessibility.permissionPaneName))
                 Button(L10n.text("권한 설정")) { Accessibility.openSettings() }
+                Button(L10n.text("권한 설정 안내")) { showingGuide = true }
                 Button(L10n.text("설정 파일 보기")) { NSWorkspace.shared.activateFileViewerSelecting([settings.file]) }
             }
             Section("SplitBar \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")") {
@@ -628,4 +678,162 @@ struct CustomEditor: View {
         }.padding(24).frame(width:460).buttonStyle(SettingsActionButtonStyle())
     }
     func field(_ title:String,value:Binding<Double>) -> some View { VStack(alignment:.leading) { Text(title); TextField(title,value:value,format:.number).textFieldStyle(.roundedBorder) } }
+}
+
+private struct ResizeModeCard: View {
+    let title: String
+    let subtitle: String
+    let badge: String?
+    let selected: Bool
+    let previewOnly: Bool
+    let accent: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                ResizeModeDemoView(previewOnly: previewOnly, accent: accent)
+                HStack(spacing: 6) {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(selected ? accent : Color.secondary)
+                    Text(title).font(.headline)
+                    if let badge {
+                        Text(badge)
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(accent.opacity(0.15)))
+                            .foregroundStyle(accent)
+                    }
+                    Spacer(minLength: 0)
+                }
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(selected ? accent.opacity(0.08) : Color.primary.opacity(0.03))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(selected ? accent : Color.primary.opacity(0.12), lineWidth: selected ? 1.8 : 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct ResizeModeDemoView: View {
+    let previewOnly: Bool
+    let accent: Color
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func ease(_ x: Double) -> Double {
+        let c = min(1, max(0, x))
+        return c * c * (3 - 2 * c)
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { context in
+            let cycle = 3.2
+            let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
+            let dragging = (t >= 0.4 && t < 1.3) || (t >= 2.0 && t < 2.9)
+
+            let handleRatio: CGFloat = {
+                if t < 0.4 { return 0.50 }
+                if t < 1.3 { return CGFloat(0.50 + 0.18 * ease((t - 0.4) / 0.9)) }
+                if t < 2.0 { return 0.68 }
+                if t < 2.9 { return CGFloat(0.68 - 0.18 * ease((t - 2.0) / 0.9)) }
+                return 0.50
+            }()
+
+            let windowRatio: CGFloat = {
+                if !previewOnly { return handleRatio }
+                if t < 1.35 { return 0.50 }
+                if t < 2.95 { return 0.68 }
+                return 0.50
+            }()
+
+            GeometryReader { geo in
+                let gap: CGFloat = 6
+                let usable = max(20, geo.size.width - gap)
+                let leftW = usable * windowRatio
+                let rightW = usable - leftW
+                let guideLeftW = usable * handleRatio
+                let guideRightW = usable - guideLeftW
+                let handleX = guideLeftW + gap / 2
+
+                ZStack(alignment: .leading) {
+                    HStack(spacing: gap) {
+                        miniWindow(width: leftW, tint: accent.opacity(0.20))
+                        miniWindow(width: rightW, tint: Color.secondary.opacity(0.16))
+                    }
+                    .animation(previewOnly ? .easeOut(duration: 0.16) : nil, value: windowRatio)
+
+                    if previewOnly && dragging {
+                        HStack(spacing: gap) {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(accent.opacity(0.14))
+                                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(accent, lineWidth: 1.5))
+                                .frame(width: guideLeftW)
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(accent.opacity(0.14))
+                                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(accent, lineWidth: 1.5))
+                                .frame(width: guideRightW)
+                        }
+                    }
+
+                    Capsule()
+                        .fill(dragging ? accent : Color.primary.opacity(0.55))
+                        .frame(width: 4, height: 28)
+                        .position(x: handleX, y: geo.size.height / 2)
+
+                    if dragging {
+                        let pct = Int((handleRatio * 100).rounded())
+                        Text("\(pct):\(100 - pct)")
+                            .font(.system(size: 9, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(accent))
+                            .position(x: handleX, y: 12)
+                    }
+                }
+            }
+            .frame(height: 84)
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.04)))
+        }
+    }
+
+    private func miniWindow(width: CGFloat, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 3) {
+                Circle().fill(Color.secondary.opacity(0.35)).frame(width: 4, height: 4)
+                Circle().fill(Color.secondary.opacity(0.35)).frame(width: 4, height: 4)
+                Circle().fill(Color.secondary.opacity(0.35)).frame(width: 4, height: 4)
+                Spacer(minLength: 0)
+            }
+            RoundedRectangle(cornerRadius: 2).fill(tint).frame(height: 8)
+            RoundedRectangle(cornerRadius: 2).fill(Color.secondary.opacity(0.12)).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(6)
+        .frame(width: max(12, width))
+        .frame(maxHeight: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color(nsColor: .windowBackgroundColor))
+                .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .stroke(Color.primary.opacity(0.12), lineWidth: 0.75)
+        )
+    }
 }

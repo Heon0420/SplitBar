@@ -17,18 +17,24 @@ func modifier(_ code:CGKeyCode,_ flags:CGEventFlags) {
 }
 func key(_ code:CGKeyCode,_ flags:CGEventFlags) {
     guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "dev.splitbar.practice" else { return }
-    modifier(59,.maskControl); modifier(58,flags)
+    modifier(59,.maskControl); modifier(58,[.maskControl,.maskAlternate])
+    if flags.contains(.maskShift) { modifier(56,flags) }
     for down in [true,false] {
         let e = CGEvent(keyboardEventSource:CGEventSource(stateID:.hidSystemState),virtualKey:code,keyDown:down)!
         e.flags = flags; e.post(tap:.cghidEventTap); wait(0.15)
     }
+    if flags.contains(.maskShift) { modifier(56,[.maskControl,.maskAlternate]) }
     modifier(58,.maskControl); modifier(59,[])
 }
 
+guard CommandLine.arguments.count == 2 else {
+    print("Usage: swift Scripts/interaction-test.swift <report.json>")
+    exit(2)
+}
 var report:[String:Any] = ["trusted":AXIsProcessTrusted()]
 func finish() { if let data = try? JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]) { try? data.write(to:URL(fileURLWithPath:CommandLine.arguments[1])); print(String(data:data,encoding:.utf8)!) } }
 guard AXIsProcessTrusted(), let demo = NSRunningApplication.runningApplications(withBundleIdentifier:"dev.splitbar.practice").first,
-      let app = NSRunningApplication.runningApplications(withBundleIdentifier:"dev.splitbar.app").first else { report["result"] = "BLOCKED"; finish(); exit(1) }
+      let app = (["dev.splitbar.design-preview","dev.splitbar.app"].flatMap { NSRunningApplication.runningApplications(withBundleIdentifier:$0) }).first else { report["result"] = "BLOCKED"; finish(); exit(1) }
 let root = AXUIElementCreateApplication(demo.processIdentifier)
 AXUIElementSetAttributeValue(root,kAXFrontmostAttribute as CFString,kCFBooleanTrue)
 wait(1.5)
@@ -61,7 +67,7 @@ key(123,[.maskControl,.maskAlternate]); wait(0.4)
 report["globalLeftShortcut"] = abs((frame(windows[1])?.minX ?? -999)-originals[0].minX) < 3
 key(124,[.maskControl,.maskAlternate]); wait(0.4)
 report["globalRightShortcut"] = abs((frame(windows[1])?.minX ?? -999)-originals[1].minX) < 3
-key(32,[.maskControl,.maskAlternate]); wait(0.5)
+key(26,[.maskControl,.maskAlternate,.maskShift]); wait(0.5)
 report["globalTopLeftShortcut"] = abs((frame(windows[1])?.height ?? 0)-originals[0].height/2) < 3
 for i in 0..<2 { set(windows[i],originals[i]) }
 wait(0.5)

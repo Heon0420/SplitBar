@@ -15,10 +15,14 @@ func modifier(_ code:CGKeyCode,_ flags:CGEventFlags) {
     let e = CGEvent(keyboardEventSource:CGEventSource(stateID:.hidSystemState),virtualKey:code,keyDown:!flags.isEmpty)!
     e.type = .flagsChanged; e.flags = flags; e.post(tap:.cghidEventTap); wait(0.08)
 }
+guard CommandLine.arguments.count == 2 else {
+    print("Usage: swift Scripts/edge-case-test.swift <report.json>")
+    exit(2)
+}
 var report:[String:Any] = ["trusted":AXIsProcessTrusted()]
 func finish() { if let data = try? JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]) { try? data.write(to:URL(fileURLWithPath:CommandLine.arguments[1])); print(String(data:data,encoding:.utf8)!) } }
 guard AXIsProcessTrusted(), let demo = NSRunningApplication.runningApplications(withBundleIdentifier:"dev.splitbar.practice").first,
-      let app = NSRunningApplication.runningApplications(withBundleIdentifier:"dev.splitbar.app").first else { report["result"] = "BLOCKED"; finish(); exit(1) }
+      let app = (["dev.splitbar.design-preview","dev.splitbar.app"].flatMap { NSRunningApplication.runningApplications(withBundleIdentifier:$0) }).first else { report["result"] = "BLOCKED"; finish(); exit(1) }
 let root = AXUIElementCreateApplication(demo.processIdentifier)
 AXUIElementSetAttributeValue(root,kAXFrontmostAttribute as CFString,kCFBooleanTrue)
 wait(1.5)
@@ -91,14 +95,16 @@ if practiceIsFrontmost(), let h = handle() {
     report["offsetClickKeepsFrames"] = frames() == originals
 } else { report["offsetClickKeepsFrames"] = false }
 reset()
-let offsetDrag = drag(to:midpoint+104,offset:4)
+let offsetDrag = drag(to:midpoint+104,offset:4,option:true)
 let offsetFrames = frames()
+print("Offset drag:",midpoint+100,offsetFrames)
 report["offsetDragMovesByPointerDelta"] = offsetDrag && paired(offsetFrames) && closeEnough(offsetFrames[0].maxX,midpoint+100)
 reset()
 var roundTrips = true
 for target in [midpoint+180, midpoint-190, midpoint+65, midpoint-50, midpoint] {
-    let didDrag = drag(to:target)
+    let didDrag = drag(to:target,option:true)
     let observed = frames()
+    print("Round trip:",target,observed)
     roundTrips = roundTrips && didDrag && paired(observed) && closeEnough(observed[0].maxX,target)
 }
 report["fiveConsecutiveDrags"] = roundTrips
@@ -111,10 +117,19 @@ let leftLimit = frames()
 print("Limits:",reachedRightLimit,rightLimit,reachedLeftLimit,leftLimit)
 report["leftWindowMinimum240"] = reachedLeftLimit && paired(leftLimit) && closeEnough(leftLimit[0].width,240)
 reset()
-let width = rightEdge-leftEdge
-let optionDrag = drag(to:leftEdge+width*0.64,option:true)
+let contentWidth = originals[0].width + originals[1].width
+let snapWidth = contentWidth * (2.0/3.0)
+let nearSnap = leftEdge + snapWidth + 4
+let normalDrag = drag(to:nearSnap)
+let normalFrames = frames()
+let ordinarySnaps = normalDrag && paired(normalFrames) && abs(normalFrames[0].width-snapWidth) <= 1.5
+reset()
+let optionDrag = drag(to:nearSnap,option:true)
 let optionFrames = frames()
-report["optionTenPercentSnap"] = optionDrag && paired(optionFrames) && closeEnough(optionFrames[0].width,width*0.6)
+report["optionDisablesRatioSnap"] = ordinarySnaps && optionDrag && paired(optionFrames) &&
+    abs(optionFrames[0].width-(snapWidth+4)) <= 1.5 &&
+    abs(optionFrames[0].width-normalFrames[0].width) >= 2.5
+print("Snap evidence:",snapWidth,normalFrames,optionFrames)
 reset()
 var right = originals[1]
 right.origin.x -= 90
