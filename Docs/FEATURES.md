@@ -1,25 +1,21 @@
-# SplitBar 기능 목록
+# SplitBar feature reference
 
-| 기능 | SplitBar 구현 | 검증 범위/차이 |
-|---|---|---|
-| 기본 창 배치 | 모두 구현 | 배치 계산 자동 검증; 실제 앱별 AX 동작은 별도 |
-| 글로벌 단축키 | SplitBar 기본값과 사용자 지정 | 키 충돌 감지, 재지정·해제 지원 |
-| 배치 팔레트 | 다중 창 분할, 현재 창 배치 카드, 앱 관리 | 모서리·3등분 탭과 사용자 배치 지원 |
-| 사용자 명령 | 위치/너비/높이 % 지정, 추가/편집/삭제 | 메뉴·단축키·트리거·초록 버튼에 연결 |
-| 반쪽·사분면·3분할·2/3 | 구현 | 세로 화면의 thirds 자동 회전 선택 가능 |
-| 화면 가장자리 드래그 | 코너/측면/위/아래 영역 + 미리보기 | 실제 창 이동을 확인하여 문서 내용 드래그와 구별 |
-| 트리거 사용자 지정 | 영역별 켜기/끄기, 연결 명령, 폭, 지연 | 임의 형태의 화면 내부 트리거 편집기는 없음 |
-| 창을 끌어내어 복원 | 구현 | 실행 중 저장한 원래 프레임 기반 |
-| 초록 버튼 메뉴 | AX zoom 버튼 위에 머물면 비활성 패널 표시 | macOS 기본 메뉴를 비공개 API로 억제하지 않음; 중첩 시 끌 수 있음 |
-| 다중 모니터 | 화면별 visibleFrame, 다음/이전, 화면 변경 감지 | 물리 다중 화면은 별도 실기 검증 필요 |
-| 세로 모니터 | thirds 축 전환, 측면 thirds 트리거 | 좌우 반쪽 명령 자체는 가로 방향 유지 |
-| 메뉴바 숨김 | 구현 | 앱 재실행으로 설정 복귀 |
-| 레이아웃/시각 설정 | 간격, 여백, 색상, 미리보기, 손잡이 크기 | 설정에서 개별 조정 |
-| 무시 앱 | 앱 번들 ID별 제외 | 메뉴에서 현재 앱 선택 또는 설정에서 앱 추가 |
-| 로그인 시작 | macOS SMAppService.mainApp | 사용자의 승인/실제 재로그인 필요 |
-| iCloud 설정 동기화 | 사용자 선택 iCloud Drive 폴더 파일 | 계정 자동 탐색/KVS 방식 아님; 두 Mac 간 실기 검증 필요 |
-| 두 창 동시 크기 조절 | 좌우·상하 경계 자동 감지, 3분할의 두 경계 표시 | 각 손잡이에서 두 창 조절과 자리 교환, 최소 크기 보정 및 복원 시도 |
-| 여러 창 균등 배치 | 2·3개 자동 배치, T자 3분할과 창 선택 | 맞지 않는 창의 제외 사유를 표시하고 남은 창으로 재배치 가능 |
-| 개인정보 | 자체 서버·계정·추적·사용 기록 수집 없음 | 설정 파일만 로컬/사용자가 선택한 폴더에 저장 |
+This reference describes SplitBar 2.1.2. See the [README](../README.md) for installation and default shortcuts.
 
-일반 창을 대상으로 하며 전체 화면 Space, 최소화 창, 시스템 보호 창, 크기 고정 창은 제외합니다. 창을 제공하는 앱의 접근성 구현에 따라 호환성 차이가 있을 수 있습니다. 
+| Feature | Current behavior |
+| --- | --- |
+| Window placement | Halves, quarters, thirds, two-thirds layouts, and custom layouts. Automatic group placement supports two windows, three windows, and a three-window T shape. |
+| Shared dividers | Drag a divider to resize adjacent windows. A straight three-window split can borrow space from a farther window when the nearest window reaches its minimum. |
+| Covered dividers | The handle fades in place as another window approaches. SplitBar also suppresses dividers during Dock restores and checks their visibility when the animation settles. |
+| Resize mode | Choose live resizing or a preview guide that applies the layout on release. Option temporarily disables ratio snapping during a drag. |
+| Divider actions | Swap the selected windows, restore a 5:5 ratio, rotate their split, or restore an earlier arrangement. A T split can unfold into three windows arranged in one row or column. |
+| Size limits | Automatic placement fits window minimums when possible. The group policy controls fallback or reducing the number of windows. Gaps start at 2 pt with no outer margin and can shrink when needed for a fit. |
+| Edge snapping | Configure snap zones, their commands, sensitivity, and delay. Hold Control to skip edge snapping. |
+| Green button menu | An optional placement menu appears over the window's green button. |
+| Displays | Transfer windows to another display and optionally orient thirds for portrait screens. |
+| Menu bar and login | Hide the icon from **More → Hide Menu Bar Icon**. Reopen SplitBar from Finder or Spotlight to restore the icon in **Settings → General**. Login launch is configured per Mac. |
+| Appearance | Choose an accent, Dark Mode accent behavior, handle dimensions, and preview opacity. The settings sidebar follows the selected accent. |
+| Per-app controls | Exclude apps from management or auto-hide dividers for selected apps. |
+| Settings sync | Sync the settings file through a user-selected iCloud Drive folder. Configure permissions and login items on each Mac. |
+
+SplitBar relies on the window controls exposed by each app through macOS Accessibility. Full-screen, minimized, or fixed-size windows and some panels are excluded.
