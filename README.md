@@ -30,12 +30,11 @@ SplitBar arranges two or three windows and lets you resize adjacent windows with
 - macOS 13 or later
 - Apple Silicon
 
-## Demo
+## Try the divider
 
-This clip demonstrates linked resizing. The current settings and menu controls are described below.
+![SplitBar illustration showing two windows and a shared divider](Docs/SplitBar-promo.png)
 
-https://github.com/user-attachments/assets/c9fc691b-c5de-4952-86e4-7cff617de28b
-
+Open **Practice** from the menu bar palette’s **…** menu to try linked resizing with two sample windows.
 
 ## Installation
 
