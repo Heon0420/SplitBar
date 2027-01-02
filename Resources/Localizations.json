@@ -866,6 +866,7 @@
     "拖出已排列的窗口时恢复原始大小",
     "Restaurar el tamaño al arrastrar una ventana fuera de su zona"
   ],
+  "메뉴 막대 아이콘 숨기기": ["메뉴 막대 아이콘 숨기기", "メニューバーアイコンを隠す", "Hide Menu Bar Icon", "隐藏菜单栏图标", "Ocultar icono de la barra de menús"],
   "메뉴 막대 아이콘 표시": [
     "메뉴 막대 아이콘 표시",
     "メニューバーアイコンを表示",

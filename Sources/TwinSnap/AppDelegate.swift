@@ -244,6 +244,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         case .undo: manager.execute(WindowManager.undoCommand)
         case .expand: manager.expansionAction(for:window)?()
         case .restoreExpansion: manager.restoreExpansion()
+        case .hideMenuIcon:
+            Settings.shared.values.showMenuIcon = false
+            Settings.shared.save()
         case .quit: quit()
         }
     }

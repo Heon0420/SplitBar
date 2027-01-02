@@ -5,7 +5,7 @@ struct LayoutPalette: View {
     enum Action {
         case layout(String)
         case undo, expand, restoreExpansion
-        case permission, settings, ignore, linked, pause, practice, help, about, updates, quit
+        case permission, settings, ignore, linked, pause, practice, help, about, updates, hideMenuIcon, quit
     }
 
     private enum Category: String, CaseIterable, Identifiable {
@@ -174,6 +174,7 @@ struct LayoutPalette: View {
             Button(L10n.text("도움말")) { perform(.help) }
             Button(L10n.text("SplitBar 정보")) { perform(.about) }
             Divider()
+            Button(L10n.text("메뉴 막대 아이콘 숨기기")) { perform(.hideMenuIcon) }
             Button(L10n.text("SplitBar 종료")) { perform(.quit) }
         } label: { Image(systemName:"ellipsis.circle").accessibilityLabel(L10n.text("앱 관리")) }
         .menuStyle(.borderlessButton)
