@@ -34,7 +34,7 @@ SplitBar arranges two or three windows and lets you resize adjacent windows with
 
 ![SplitBar illustration showing two windows and a shared divider](Docs/SplitBar-promo.png)
 
-Open **Practice** from the menu bar palette’s **…** menu to try linked resizing with two sample windows.
+Choose **Open practice windows** from the menu bar palette’s **…** menu to try linked resizing with two sample windows.
 
 ## Installation
 
